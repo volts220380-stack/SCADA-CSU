@@ -4,7 +4,7 @@
     python backend/server.py [порт]        (по умолчанию 8765)
 
 Интерфейс: http://localhost:8765/frontend/index.html
-POST /api/export?format=dwg|dxf&scale=0.5 — тело: JSON проекта, ответ: файл схемы.
+POST /api/export?format=dwg|dxf[&scale=0.2] — тело: JSON проекта, ответ: файл схемы.
 Только стандартная библиотека и ezdxf; DWG делается через AutoCAD (accoreconsole.exe).
 """
 import json
@@ -44,7 +44,7 @@ class Handler(SimpleHTTPRequestHandler):
         q = urllib.parse.parse_qs(url.query)
         fmt = (q.get("format", ["dwg"])[0]).lower()
         try:
-            scale = float(q.get("scale", ["0.5"])[0])
+            scale = float(q["scale"][0]) if "scale" in q else None
             if fmt not in ("dwg", "dxf"):
                 raise ValueError("format должен быть dwg или dxf")
             n = int(self.headers.get("Content-Length", "0"))

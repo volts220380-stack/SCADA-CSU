@@ -19,7 +19,7 @@ var selIdx = -1;
 var openGroups = {};
 
 function freshState() {
-  return { format: 1, name: "Новый проект", voltage: "10", series: null, cells: [], split: null, linked: true, functions: {}, showDesignations: true };
+  return { format: 1, name: "Новый проект", voltage: "10", series: null, cells: [], split: null, linked: true, functions: {}, showDesignations: true, stamp: {} };
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function persist() { try { localStorage.setItem("project", JSON.stringify(state)); } catch (e) {} }
@@ -466,6 +466,21 @@ function exportScheme(fmt) {
     .then(function () { btns.forEach(function (b) { b.disabled = false; }); });
 }
 
+/* ---------- штамп (основная надпись) ---------- */
+
+var STAMP_FIELDS = ["code", "object", "title", "stage", "sheet", "sheets", "razrab", "prov", "nkontr", "utv"];
+function openStamp() {
+  STAMP_FIELDS.forEach(function (k) { $("st-" + k).value = (state.stamp && state.stamp[k]) || ""; });
+  $("st-object").placeholder = "РУ-" + state.voltage + " кВ";
+  $("st-title").placeholder = "Однолинейная схема РУ-" + state.voltage + " кВ";
+  $("stampdlg").showModal();
+}
+function applyStamp() {
+  state.stamp = {};
+  STAMP_FIELDS.forEach(function (k) { var v = $("st-" + k).value.trim(); if (v) state.stamp[k] = v; });
+  persist(); $("stampdlg").close();
+}
+
 /* ---------- верхняя панель ---------- */
 
 function syncTop() {
@@ -564,6 +579,9 @@ $("unsplit").onclick = function () { state.split = null; changed(); };
 $("del").onclick = function () { if (selIdx >= 0) removeCell(selIdx); };
 $("clear").onclick = function () { if (confirm("Убрать все ячейки с поля?")) { state.cells = []; state.split = null; selIdx = -1; changed(); } };
 $("save").onclick = saveFile;
+$("stampbtn").onclick = openStamp;
+$("st-cancel").onclick = function () { $("stampdlg").close(); };
+$("st-ok").onclick = applyStamp;
 $("exportdwg").onclick = function () { exportScheme("dwg"); };
 $("exportdxf").onclick = function () { exportScheme("dxf"); };
 $("load").onclick = function () { $("file").click(); };

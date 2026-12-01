@@ -107,6 +107,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <span id="current" class="muted">Серия не выбрана</span>
   <span class="grow"></span>
   <button id="load">Открыть</button>
+  <button id="stampbtn" title="Основная надпись листа: обозначение, наименование, подписи">Штамп</button>
   <button id="exportdwg" title="Структурная схема в DWG (нужен AutoCAD и запуск через backend/server.py)">Выгрузить DWG</button>
   <button id="exportdxf" title="Структурная схема в DXF">DXF</button>
   <button id="save" class="primary">Сохранить</button>
@@ -134,6 +135,25 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <p class="hint">Галочки относятся ко всему продукту, а не к отдельным ячейкам.</p>
   </aside>
 </div>
+
+<dialog id="stampdlg">
+  <div class="dlg" style="padding:0">
+    <h2>Основная надпись (штамп) листа A3</h2>
+    <div style="padding:16px 20px;display:grid;grid-template-columns:150px 1fr;gap:8px 12px;align-items:center">
+      <label for="st-code">Обозначение</label><input type="text" id="st-code" placeholder="0000-00-ЭМ">
+      <label for="st-object">Наименование объекта</label><input type="text" id="st-object" placeholder="РУ-10 кВ">
+      <label for="st-title">Название схемы</label><input type="text" id="st-title" placeholder="Однолинейная схема РУ-10 кВ">
+      <label for="st-stage">Стадия</label><input type="text" id="st-stage" placeholder="П">
+      <label for="st-sheet">Лист</label><input type="text" id="st-sheet" placeholder="1">
+      <label for="st-sheets">Листов</label><input type="text" id="st-sheets" placeholder="1">
+      <label for="st-razrab">Разработал</label><input type="text" id="st-razrab">
+      <label for="st-prov">Проверил</label><input type="text" id="st-prov">
+      <label for="st-nkontr">Н. контроль</label><input type="text" id="st-nkontr">
+      <label for="st-utv">Утвердил</label><input type="text" id="st-utv">
+    </div>
+    <div class="foot"><span class="hint">Пустые поля остаются пустыми в штампе</span><button id="st-cancel">Отмена</button><button id="st-ok" class="primary">Применить</button></div>
+  </div>
+</dialog>
 
 <dialog id="dlg">
   <div class="dlg">

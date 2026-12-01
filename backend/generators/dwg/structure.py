@@ -21,18 +21,24 @@ import time
 
 import ezdxf
 from ezdxf.addons import Importer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sheet import draw_sheet  # noqa: E402
 from ezdxf.enums import TextEntityAlignment as TA
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 LIB = os.path.join(REPO, "library", "cells")
 
-TEXT_H = 2.5          # высота позиционных обозначений, мм
-NODE_H = 3.0          # высота номера узла
-TITLE_H = 5.0         # высота заголовка секции
-CAPTION_H = 2.5       # подпись «яч. N · AN»
+TEXT_H = 2.0          # высота позиционных обозначений, мм (как на образце заказчика)
+NODE_H = 2.0          # высота номера узла
+TITLE_H = 3.5         # высота заголовка секции
+CAPTION_H = 2.0       # подпись «яч. N · AN» (только при captions=True)
 MARGIN = 6.0          # запас вокруг блока (как в SVG), единицы блока
-GAP = 4.0             # зазор между ячейками, мм
-SECTION_GAP = 24.0    # зазор между секциями, мм
+GAP = 2.0             # зазор между ячейками, мм
+SECTION_GAP = 14.0    # зазор между секциями, мм
+FIELD = (24.0, 411.0)  # по горизонтали схема умещается между левой рамкой и правой, мм
+BUS_Y = 236.0          # положение шины на листе A3, мм от нижнего края
+MAX_SCALE = 0.23
 
 
 # ---------------------------------------------------------------- нумерация
@@ -202,7 +208,7 @@ ALIGN = {"start": TA.MIDDLE_LEFT, "end": TA.MIDDLE_RIGHT, "middle": TA.MIDDLE_CE
 KIND_COLOR = {"Q": 5, "QS": 5, "QSG": 5, "QFN": 5, "DXN": 3}
 
 
-def build_dxf(project, scale=0.5):
+def build_dxf(project, scale=None, sheet=True, captions=False):
     folder = project["series"]["folder"]
     lib_doc, blocks = load_series(folder)
     cells = project["cells"]
@@ -211,14 +217,20 @@ def build_dxf(project, scale=0.5):
         split = None
     voltage = str(project.get("voltage", "10"))
 
+    stamp = dict(project.get("stamp") or {})
+    stamp.setdefault("object", "РУ-%s кВ" % str(project.get("voltage", "10")))
+    stamp.setdefault("title", "Однолинейная схема РУ-%s кВ" % str(project.get("voltage", "10")))
+    stamp.setdefault("stage", "П")
+    stamp.setdefault("sheet", "1")
+    stamp.setdefault("sheets", "1")
     doc = ezdxf.new("R2010", setup=True)
     doc.units = 4  # мм
     for name, aci in (("BUS", 7), ("CELL", 7), ("TEXT", 7), ("LINK", 7), ("STD", 7), ("OPT", 1), ("ALT", 5)):
         if name not in doc.layers:
             doc.layers.add(name, color=aci)
     doc.layers.get("BUS").dxf.lineweight = 50
-    if "ARIAL" not in doc.styles:
-        doc.styles.add("ARIAL", font="arial.ttf")
+    if "GOST" not in doc.styles:
+        doc.styles.add("GOST", font="GOST_A_Italic.ttf")
 
     codes = []
     for c in cells:
@@ -237,17 +249,26 @@ def build_dxf(project, scale=0.5):
 
     msp = doc.modelspace()
     cb = [blocks[c["code"]] for c in cells]
-    left = max(-b.minx for b in cb) * scale
-    right = max(b.maxx for b in cb) * scale
+    left_u = max(-b.minx for b in cb)
+    right_u = max(b.maxx for b in cb)
+    n_slots = len(cells) + (1 if split is not None and split == len(cells) else 0)
+    sec_gap = SECTION_GAP if split is not None else 0.0
+    if scale is None:  # масштаб подбирается так, чтобы схема умещалась по ширине листа
+        scale = (FIELD[1] - FIELD[0] - n_slots * GAP - sec_gap) / (n_slots * (left_u + right_u))
+        scale = max(0.08, min(MAX_SCALE, scale))
+    left, right = left_u * scale, right_u * scale
     pitch = left + right + GAP
+    used = n_slots * pitch + sec_gap
+    x_start = FIELD[0] + (FIELD[1] - FIELD[0] - used) / 2 if sheet else 0.0
+    y_bus = BUS_Y if sheet else 0.0
 
     world, axes, sec_ranges = [], [], []
-    x = 0.0
+    x = x_start
     for i, c in enumerate(cells):
         if split is not None and i == split:
             x += SECTION_GAP
         axes.append(x + left)
-        world.append((x + left, 0.0, scale, cb[i]))
+        world.append((x + left, y_bus, scale, cb[i]))
         x += pitch
     if split is None:
         sec_ranges = [(1, 0, len(cells))]
@@ -261,42 +282,44 @@ def build_dxf(project, scale=0.5):
         msp.add_blockref(c["code"], (ox, oy), dxfattribs={"xscale": sc, "yscale": sc, "zscale": sc, "layer": "CELL"})
         for text, tx, ty, anchor in place_labels(world, i, labels[i], placed_all):
             kind = "".join(ch for ch in text.split("-")[0] if ch.isalpha())
-            t = msp.add_text(text, height=TEXT_H, dxfattribs={"layer": "TEXT", "style": "ARIAL", "color": KIND_COLOR.get(kind, 7)})
+            t = msp.add_text(text, height=TEXT_H, dxfattribs={"layer": "TEXT", "style": "GOST", "color": KIND_COLOR.get(kind, 7)})
             t.set_placement((tx, ty), align=ALIGN[anchor])
         # узел на шине: точка и номер
         msp.add_circle((ox, oy), 0.9, dxfattribs={"layer": "BUS"})
         h = msp.add_hatch(color=7, dxfattribs={"layer": "BUS"})
         h.paths.add_polyline_path([(ox + 0.9 * math.cos(a * math.pi / 8), oy + 0.9 * math.sin(a * math.pi / 8)) for a in range(16)], is_closed=True)
-        n = msp.add_text(str(cell_no(i, split)), height=NODE_H, dxfattribs={"layer": "TEXT", "style": "ARIAL"})
+        n = msp.add_text(str(cell_no(i, split)), height=NODE_H, dxfattribs={"layer": "TEXT", "style": "GOST"})
         n.set_placement((ox, oy + 2.4), align=TA.BOTTOM_CENTER)
 
     bottoms = [world[i][1] + world[i][3].miny * scale for i in range(len(cells))]
-    cap_y = min(bottoms) - 12
-    for i in range(len(cells)):
+    cap_y = min(bottoms) - 8
+    for i in (range(len(cells)) if captions else []):
         no = cell_no(i, split)
-        t = msp.add_text("%s" % cells[i]["code"], height=CAPTION_H, dxfattribs={"layer": "TEXT", "style": "ARIAL"})
+        t = msp.add_text("%s" % cells[i]["code"], height=CAPTION_H, dxfattribs={"layer": "TEXT", "style": "GOST"})
         t.set_placement((axes[i], cap_y), align=TA.MIDDLE_CENTER)
-        t = msp.add_text("яч. %d · A%d" % (no, no), height=CAPTION_H, dxfattribs={"layer": "TEXT", "style": "ARIAL"})
+        t = msp.add_text("яч. %d · A%d" % (no, no), height=CAPTION_H, dxfattribs={"layer": "TEXT", "style": "GOST"})
         t.set_placement((axes[i], cap_y - CAPTION_H * 1.6), align=TA.MIDDLE_CENTER)
 
     for num, a, b in sec_ranges:
         if a == b:  # пустая секция 2
-            x0 = axes[-1] + pitch / 2 + SECTION_GAP if cells else 0.0
+            x0 = axes[-1] + right + GAP + sec_gap if cells else 0.0
             x1 = x0 + pitch
         else:
             x0, x1 = axes[a] - left, axes[b - 1] + right
-        msp.add_line((x0, 0), (x1, 0), dxfattribs={"layer": "BUS", "lineweight": 50})
-        t = msp.add_text("%d СЕКЦИЯ %s кВ" % (num, voltage), height=TITLE_H, dxfattribs={"layer": "TEXT", "style": "ARIAL"})
-        t.set_placement(((x0 + x1) / 2, 12), align=TA.BOTTOM_CENTER)
+        msp.add_line((x0, y_bus), (x1, y_bus), dxfattribs={"layer": "BUS", "lineweight": 50})
+        t = msp.add_text("%d СЕКЦИЯ %s кВ" % (num, voltage), height=TITLE_H, dxfattribs={"layer": "TEXT", "style": "GOST"})
+        t.set_placement(((x0 + x1) / 2, y_bus + 8), align=TA.BOTTOM_CENTER)
 
     if project.get("linked", True) and split is not None and 0 < split < len(cells):
         a, b = split - 1, split
         pa, pb = cb[a].port, cb[b].port
         if pa and pb:
-            ya, yb_ = pa[1] * scale, pb[1] * scale
+            ya, yb_ = world[a][1] + pa[1] * scale, world[b][1] + pb[1] * scale
             yw = min(world[a][1] + cb[a].miny * scale, world[b][1] + cb[b].miny * scale) + 4
             yw = min(yw, ya - 2, yb_ - 2)
             msp.add_lwpolyline([(axes[a], ya), (axes[a], yw), (axes[b], yw), (axes[b], yb_)], dxfattribs={"layer": "LINK"})
+    if sheet:
+        draw_sheet(doc, msp, stamp)
     return doc
 
 
@@ -345,7 +368,7 @@ def dxf_to_dwg(dxf_path, dwg_path, version="2018", timeout=180):
         shutil.copyfile(dst, dwg_path)
 
 
-def export(project, out_path, scale=0.5):
+def export(project, out_path, scale=None):
     """Строит схему и сохраняет в .dxf или .dwg (по расширению). Возвращает путь файла."""
     doc = build_dxf(project, scale)
     ext = os.path.splitext(out_path)[1].lower()
@@ -365,7 +388,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("project")
     ap.add_argument("out")
-    ap.add_argument("--scale", type=float, default=0.5)
+    ap.add_argument("--scale", type=float, default=None, help="масштаб блоков; по умолчанию подбирается по ширине листа A3")
     a = ap.parse_args()
     project = json.load(open(a.project, encoding="utf-8"))
     print(export(project, a.out, a.scale))
