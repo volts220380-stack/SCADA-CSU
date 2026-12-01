@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-56 -9.33 75.33 138.33" fill="none" stroke="#111" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round">
+<title>Переходной шкаф с кабельным подключением (одна половина пары)</title>
+<line x1="-50" y1="0" x2="13.33" y2="0"/>
+<line x1="13.33" y1="-3.33" x2="13.33" y2="3.33"/>
+<line x1="0" y1="0" x2="0" y2="123"/>
+<polygon points="-3.33,84.33 3.33,84.33 0,91"/>
+</svg>
