@@ -1,0 +1,375 @@
+"""Выгрузка структурной (однолинейной) схемы из проекта конфигуратора в DXF и DWG.
+
+Вход — JSON проекта (модель из frontend/app.js: voltage, series.folder, cells[{code}], split, linked).
+Блоки ячеек берутся из library/cells/<папка>/<папка>.dxf, подписи мест обозначений — из cells.json.
+DWG получается конвертацией DXF через accoreconsole.exe (AutoCAD 2022-2026): без AutoCAD доступен только DXF.
+
+Запуск из корня репозитория:
+    python backend/generators/dwg/structure.py проект.json схема.dwg [--scale 0.5]
+(расширение .dxf — только DXF).
+"""
+import argparse
+import glob
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+import ezdxf
+from ezdxf.addons import Importer
+from ezdxf.enums import TextEntityAlignment as TA
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+LIB = os.path.join(REPO, "library", "cells")
+
+TEXT_H = 2.5          # высота позиционных обозначений, мм
+NODE_H = 3.0          # высота номера узла
+TITLE_H = 5.0         # высота заголовка секции
+CAPTION_H = 2.5       # подпись «яч. N · AN»
+MARGIN = 6.0          # запас вокруг блока (как в SVG), единицы блока
+GAP = 4.0             # зазор между ячейками, мм
+SECTION_GAP = 24.0    # зазор между секциями, мм
+
+
+# ---------------------------------------------------------------- нумерация
+
+def cell_no(i, split):
+    """Номер ячейки = номер модуля МСЗП = номер узла на шине (как cellNo() в app.js)."""
+    if split is None:
+        return i + 1
+    return 2 * i + 1 if i < split else 2 * (i - split) + 2
+
+
+def designations(metas):
+    """Сквозные позиционные обозначения по видам (Q1, QS1, FU1-FU3…), как designations() в app.js."""
+    counters = {}
+    out = []
+    for m in metas:
+        tags = sorted((m or {}).get("tags", []), key=lambda t: (t["y"], t["x"]))
+        row = []
+        for t in tags:
+            start = counters.get(t["kind"], 0) + 1
+            counters[t["kind"]] = start + t["n"] - 1
+            text = t["kind"] + str(start) if t["n"] == 1 else "%s%d-%s%d" % (t["kind"], start, t["kind"], start + t["n"] - 1)
+            row.append({"text": text, "x": t["x"], "y": -t["y"], "anchor": t["anchor"]})  # y вверх, как в DXF
+        out.append(row)
+    return out
+
+
+# ---------------------------------------------------------------- геометрия блоков
+
+class Block:
+    def __init__(self, code, meta, block):
+        self.code, self.meta = code, meta
+        self.segs, self.circles = [], []
+        xs, ys = [], []
+        for e in block:
+            if e.dxf.layer == "BUS":
+                continue
+            t = e.dxftype()
+            if t == "LINE":
+                a, b = e.dxf.start, e.dxf.end
+                self.segs.append((a[0], a[1], b[0], b[1]))
+                xs += [a[0], b[0]]
+                ys += [a[1], b[1]]
+            elif t == "LWPOLYLINE":
+                pts = [(p[0], p[1]) for p in e.get_points()]
+                if e.closed:
+                    pts.append(pts[0])
+                for p, q in zip(pts, pts[1:]):
+                    self.segs.append((p[0], p[1], q[0], q[1]))
+                xs += [p[0] for p in pts]
+                ys += [p[1] for p in pts]
+            elif t == "CIRCLE":
+                c, r = e.dxf.center, e.dxf.radius
+                self.circles.append((c[0], c[1], r))
+                xs += [c[0] - r, c[0] + r]
+                ys += [c[1] - r, c[1] + r]
+            elif t == "ARC":
+                c, r = e.dxf.center, e.dxf.radius
+                a0, a1 = math.radians(e.dxf.start_angle), math.radians(e.dxf.end_angle)
+                if a1 < a0:
+                    a1 += 2 * math.pi
+                pts = [(c[0] + r * math.cos(a0 + (a1 - a0) * k / 8), c[1] + r * math.sin(a0 + (a1 - a0) * k / 8)) for k in range(9)]
+                for p, q in zip(pts, pts[1:]):
+                    self.segs.append((p[0], p[1], q[0], q[1]))
+                xs += [p[0] for p in pts]
+                ys += [p[1] for p in pts]
+        self.minx, self.maxx = min(xs) - MARGIN, max(xs) + MARGIN
+        self.miny, self.maxy = min(ys) - MARGIN, max(ys) + MARGIN
+        port = meta.get("port")
+        self.port = (port["x"], -port["y"]) if port else None  # y вверх
+
+
+def load_series(folder):
+    base = os.path.join(LIB, folder)
+    meta = json.load(open(os.path.join(base, "cells.json"), encoding="utf-8"))
+    doc = ezdxf.readfile(os.path.join(base, folder + ".dxf"))
+    blocks = {}
+    for m in meta["cells"]:
+        blocks[m["code"]] = Block(m["code"], m, doc.blocks.get(m["dxf_block"]))
+    return doc, blocks
+
+
+# ---------------------------------------------------------------- расстановка подписей
+
+def seg_hits_rect(sg, r):
+    x1, y1, x2, y2 = sg
+    inside = lambda x, y: r[0] <= x <= r[2] and r[1] <= y <= r[3]
+    if inside(x1, y1) or inside(x2, y2):
+        return True
+    edges = [(r[0], r[1], r[2], r[1]), (r[2], r[1], r[2], r[3]), (r[2], r[3], r[0], r[3]), (r[0], r[3], r[0], r[1])]
+    for ex1, ey1, ex2, ey2 in edges:
+        d = (x2 - x1) * (ey2 - ey1) - (y2 - y1) * (ex2 - ex1)
+        if not d:
+            continue
+        t = ((ex1 - x1) * (ey2 - ey1) - (ey1 - y1) * (ex2 - ex1)) / d
+        u = ((ex1 - x1) * (y2 - y1) - (ey1 - y1) * (x2 - x1)) / d
+        if 0 <= t <= 1 and 0 <= u <= 1:
+            return True
+    return False
+
+
+def circle_hits_rect(c, r):
+    cx, cy, rad = c
+    dx = max(r[0] - cx, 0, cx - r[2])
+    dy = max(r[1] - cy, 0, cy - r[3])
+    fx = max(abs(cx - r[0]), abs(cx - r[2]))
+    fy = max(abs(cy - r[1]), abs(cy - r[3]))
+    return math.hypot(dx, dy) <= rad and math.hypot(fx, fy) >= rad
+
+
+def count_hits(rect, segs, circles, placed):
+    n = sum(1 for s in segs if seg_hits_rect(s, rect))
+    n += sum(1 for c in circles if circle_hits_rect(c, rect))
+    n += 2 * sum(1 for q in placed if rect[0] < q[2] and rect[2] > q[0] and rect[1] < q[3] and rect[3] > q[1])
+    return n
+
+
+def text_rect(text, x, y, anchor, h):
+    w = len(text) * 0.66 * h + 0.6
+    left = x - w if anchor == "end" else x - w / 2 if anchor == "middle" else x
+    return (left, y - h / 2, left + w, y + h / 2)
+
+
+def place_labels(world, idx, labels, placed):
+    """world[i] = (ox, oy, scale, Block); подписи ячейки idx сдвигаются, пока не перестанут пересекать линии."""
+    def world_geom(k):
+        ox, oy, sc, blk = world[k]
+        segs = [(ox + a * sc, oy + b * sc, ox + c * sc, oy + d * sc) for a, b, c, d in blk.segs]
+        circs = [(ox + cx * sc, oy + cy * sc, r * sc) for cx, cy, r in blk.circles]
+        return segs, circs
+
+    segs, circs = [], []
+    for k in (idx - 1, idx, idx + 1):
+        if 0 <= k < len(world):
+            s, c = world_geom(k)
+            segs += s
+            circs += c
+    ox, oy, sc, _ = world[idx]
+    result = []
+    step = TEXT_H * 0.9
+    for lb in labels:
+        bx, by = ox + lb["x"] * sc, oy + lb["y"] * sc
+        a = lb["anchor"]
+        flip = "start" if a == "end" else "end" if a == "start" else "middle"
+        cands = [(0, 0, a), (0, 0, flip)]
+        for k in range(1, 7):
+            for dy in (-k * step, k * step):
+                cands += [(0, dy, a), (0, dy, flip)]
+        for dx in (-TEXT_H, TEXT_H):
+            cands += [(dx, 0, a), (dx, -TEXT_H, a), (dx, TEXT_H, a)]
+        best = None
+        for n, (dx, dy, an) in enumerate(cands):
+            rect = text_rect(lb["text"], bx + dx, by + dy, an, TEXT_H)
+            h = count_hits(rect, segs, circs, placed) + 0.01 * n
+            if best is None or h < best[0]:
+                best = (h, bx + dx, by + dy, an, rect)
+            if h < 0.5:
+                break
+        placed.append(best[4])
+        result.append((lb["text"], best[1], best[2], best[3]))
+    return result
+
+
+# ---------------------------------------------------------------- DXF
+
+ALIGN = {"start": TA.MIDDLE_LEFT, "end": TA.MIDDLE_RIGHT, "middle": TA.MIDDLE_CENTER}
+KIND_COLOR = {"Q": 5, "QS": 5, "QSG": 5, "QFN": 5, "DXN": 3}
+
+
+def build_dxf(project, scale=0.5):
+    folder = project["series"]["folder"]
+    lib_doc, blocks = load_series(folder)
+    cells = project["cells"]
+    split = project.get("split")
+    if split is not None and not (0 < split <= len(cells)):
+        split = None
+    voltage = str(project.get("voltage", "10"))
+
+    doc = ezdxf.new("R2010", setup=True)
+    doc.units = 4  # мм
+    for name, aci in (("BUS", 7), ("CELL", 7), ("TEXT", 7), ("LINK", 7), ("STD", 7), ("OPT", 1), ("ALT", 5)):
+        if name not in doc.layers:
+            doc.layers.add(name, color=aci)
+    doc.layers.get("BUS").dxf.lineweight = 50
+    if "ARIAL" not in doc.styles:
+        doc.styles.add("ARIAL", font="arial.ttf")
+
+    codes = []
+    for c in cells:
+        if c["code"] not in blocks:
+            raise ValueError("В серии %s нет ячейки %s" % (folder, c["code"]))
+        if c["code"] not in codes:
+            codes.append(c["code"])
+    imp = Importer(lib_doc, doc)
+    imp.import_blocks(codes)
+    imp.finalize()
+    for code in codes:  # шину секции рисуем сами
+        blk = doc.blocks.get(code)
+        for e in list(blk):
+            if e.dxf.layer == "BUS":
+                blk.delete_entity(e)
+
+    msp = doc.modelspace()
+    cb = [blocks[c["code"]] for c in cells]
+    left = max(-b.minx for b in cb) * scale
+    right = max(b.maxx for b in cb) * scale
+    pitch = left + right + GAP
+
+    world, axes, sec_ranges = [], [], []
+    x = 0.0
+    for i, c in enumerate(cells):
+        if split is not None and i == split:
+            x += SECTION_GAP
+        axes.append(x + left)
+        world.append((x + left, 0.0, scale, cb[i]))
+        x += pitch
+    if split is None:
+        sec_ranges = [(1, 0, len(cells))]
+    else:
+        sec_ranges = [(1, 0, split)] + ([(2, split, len(cells))] if split < len(cells) else [(2, split, split)])
+
+    labels = designations([b.meta for b in cb])
+    placed_all = []  # занятые прямоугольники подписей всей схемы, чтобы подписи соседних ячеек не налезали друг на друга
+    for i, c in enumerate(cells):
+        ox, oy, sc, blk = world[i]
+        msp.add_blockref(c["code"], (ox, oy), dxfattribs={"xscale": sc, "yscale": sc, "zscale": sc, "layer": "CELL"})
+        for text, tx, ty, anchor in place_labels(world, i, labels[i], placed_all):
+            kind = "".join(ch for ch in text.split("-")[0] if ch.isalpha())
+            t = msp.add_text(text, height=TEXT_H, dxfattribs={"layer": "TEXT", "style": "ARIAL", "color": KIND_COLOR.get(kind, 7)})
+            t.set_placement((tx, ty), align=ALIGN[anchor])
+        # узел на шине: точка и номер
+        msp.add_circle((ox, oy), 0.9, dxfattribs={"layer": "BUS"})
+        h = msp.add_hatch(color=7, dxfattribs={"layer": "BUS"})
+        h.paths.add_polyline_path([(ox + 0.9 * math.cos(a * math.pi / 8), oy + 0.9 * math.sin(a * math.pi / 8)) for a in range(16)], is_closed=True)
+        n = msp.add_text(str(cell_no(i, split)), height=NODE_H, dxfattribs={"layer": "TEXT", "style": "ARIAL"})
+        n.set_placement((ox, oy + 2.4), align=TA.BOTTOM_CENTER)
+
+    bottoms = [world[i][1] + world[i][3].miny * scale for i in range(len(cells))]
+    cap_y = min(bottoms) - 12
+    for i in range(len(cells)):
+        no = cell_no(i, split)
+        t = msp.add_text("%s" % cells[i]["code"], height=CAPTION_H, dxfattribs={"layer": "TEXT", "style": "ARIAL"})
+        t.set_placement((axes[i], cap_y), align=TA.MIDDLE_CENTER)
+        t = msp.add_text("яч. %d · A%d" % (no, no), height=CAPTION_H, dxfattribs={"layer": "TEXT", "style": "ARIAL"})
+        t.set_placement((axes[i], cap_y - CAPTION_H * 1.6), align=TA.MIDDLE_CENTER)
+
+    for num, a, b in sec_ranges:
+        if a == b:  # пустая секция 2
+            x0 = axes[-1] + pitch / 2 + SECTION_GAP if cells else 0.0
+            x1 = x0 + pitch
+        else:
+            x0, x1 = axes[a] - left, axes[b - 1] + right
+        msp.add_line((x0, 0), (x1, 0), dxfattribs={"layer": "BUS", "lineweight": 50})
+        t = msp.add_text("%d СЕКЦИЯ %s кВ" % (num, voltage), height=TITLE_H, dxfattribs={"layer": "TEXT", "style": "ARIAL"})
+        t.set_placement(((x0 + x1) / 2, 12), align=TA.BOTTOM_CENTER)
+
+    if project.get("linked", True) and split is not None and 0 < split < len(cells):
+        a, b = split - 1, split
+        pa, pb = cb[a].port, cb[b].port
+        if pa and pb:
+            ya, yb_ = pa[1] * scale, pb[1] * scale
+            yw = min(world[a][1] + cb[a].miny * scale, world[b][1] + cb[b].miny * scale) + 4
+            yw = min(yw, ya - 2, yb_ - 2)
+            msp.add_lwpolyline([(axes[a], ya), (axes[a], yw), (axes[b], yw), (axes[b], yb_)], dxfattribs={"layer": "LINK"})
+    return doc
+
+
+# ---------------------------------------------------------------- DWG
+
+def find_accore():
+    hits = sorted(glob.glob(r"C:\Program Files\Autodesk\AutoCAD 20*\accoreconsole.exe"), reverse=True)
+    return hits[0] if hits else None
+
+
+def dxf_to_dwg(dxf_path, dwg_path, version="2018", timeout=180):
+    """Конвертация DXF в DWG через AutoCAD Core Console; бросает RuntimeError, если не вышло."""
+    exe = find_accore()
+    if not exe:
+        raise RuntimeError("Не найден accoreconsole.exe (AutoCAD). Откройте DXF в AutoCAD или nanoCAD и сохраните как DWG.")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # ASCII-пути: консоль AutoCAD плохо дружит с кириллицей
+        src = os.path.join(tmp, "in.dxf")
+        dst = os.path.join(tmp, "out.dwg")
+        scr = os.path.join(tmp, "run.scr")
+        shutil.copyfile(dxf_path, src)
+        with open(scr, "w", encoding="ascii") as f:
+            f.write("_.SAVEAS\n%s\n%s\n_.QUIT\nY\n" % (version, dst))
+        proc = subprocess.Popen([exe, "/i", src, "/s", scr, "/l", "en-US"], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            # Консоль после SAVEAS может не выйти сама: ждём файл, затем даём секунду на запись и завершаем процесс.
+            start = time.time()
+            while time.time() - start < timeout:
+                if os.path.isfile(dst) and proc.poll() is None:
+                    size = os.path.getsize(dst)
+                    time.sleep(1.5)
+                    if os.path.getsize(dst) == size and size > 0:
+                        break
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.5)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                pass
+        if not os.path.isfile(dst) or os.path.getsize(dst) == 0:
+            raise RuntimeError("AutoCAD не создал DWG (accoreconsole завершился без файла).")
+        shutil.copyfile(dst, dwg_path)
+
+
+def export(project, out_path, scale=0.5):
+    """Строит схему и сохраняет в .dxf или .dwg (по расширению). Возвращает путь файла."""
+    doc = build_dxf(project, scale)
+    ext = os.path.splitext(out_path)[1].lower()
+    if ext == ".dxf":
+        doc.saveas(out_path)
+        return out_path
+    if ext == ".dwg":
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            tmp_dxf = os.path.join(tmp, "scheme.dxf")
+            doc.saveas(tmp_dxf)
+            dxf_to_dwg(tmp_dxf, out_path)
+        return out_path
+    raise ValueError("Расширение выходного файла должно быть .dxf или .dwg")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("project")
+    ap.add_argument("out")
+    ap.add_argument("--scale", type=float, default=0.5)
+    a = ap.parse_args()
+    project = json.load(open(a.project, encoding="utf-8"))
+    print(export(project, a.out, a.scale))
+
+
+if __name__ == "__main__":
+    main()
