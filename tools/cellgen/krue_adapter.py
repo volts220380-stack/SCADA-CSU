@@ -238,19 +238,25 @@ GROUPS = {
 }
 
 
+# Символы в чертеже заказчика мельче, чем в каталожных схемах КРУЭ: СВ и СР укрупняются, чтобы
+# лампа индикатора и подписи были соразмерны остальным ячейкам серии.
+SECTION_FACTOR = 1.3
+
+
 def from_json(code, tags):
     """Ячейки СВ и СР взяты из векторного чертежа заказчика (см. extract_sections.py)."""
     data = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "sections_cells.json"), encoding="utf-8"))["cells"][code]
     c = Cell(code, DESCRIPTIONS[code])
+    f = SECTION_FACTOR
     for it in data:
         if it[0] == "circle":
-            c.circle(it[1], it[2], it[3])
+            c.circle(it[1] * f, it[2] * f, it[3] * f)
         elif it[0] == "dot":
-            c.dot(it[1], it[2], it[3])
+            c.dot(it[1] * f, it[2] * f, it[3])
         else:
-            c.poly([tuple(p) for p in it[1]])
+            c.poly([(p[0] * f, p[1] * f) for p in it[1]])
     for t in tags:
-        c.tag(*t)
+        c.tag(t[0], t[1] * f, t[2] * f, t[3])
     return c
 
 
