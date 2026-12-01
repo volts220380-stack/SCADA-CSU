@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конфигуратор КРУЭ</title>
+<style>
+:root{--bg:#f6f5f1;--surface:#fff;--surface2:#faf9f6;--text:#1d1d1b;--muted:#6b6a64;--border:#d9d7ce;--accent:#185fa5;--accent-bg:#e6f1fb;--danger:#a32d2d;--radius:8px}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1a;--surface:#262624;--surface2:#2d2d2a;--text:#ecebe5;--muted:#a3a198;--border:#434340;--accent:#85b7eb;--accent-bg:#14304d;--danger:#f09595}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+button,input{font:inherit;color:inherit}
+button{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:6px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--muted)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+input[type=text]{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:6px 10px}
+header.top{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--border);background:var(--surface);flex-wrap:wrap}
+header.top .grow{flex:1;min-width:8px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button.on{background:var(--accent-bg);color:var(--accent);font-weight:500}
+.muted{color:var(--muted)}
+.layout{display:grid;grid-template-columns:190px minmax(0,1fr) 220px;height:calc(100vh - 54px)}
+.pal,.right{padding:12px;background:var(--surface);overflow:auto}
+.pal{border-right:1px solid var(--border)}
+.right{border-left:1px solid var(--border)}
+h3{margin:0 0 8px;font-size:12px;font-weight:500;color:var(--muted)}
+.pitem{border:1px solid var(--border);border-radius:var(--radius);padding:4px;margin-bottom:6px;cursor:grab;text-align:center;background:#fff;color:#1d1d1b;touch-action:none;user-select:none}
+.grp{margin-bottom:10px}
+.grp summary{cursor:pointer;font-size:13px;font-weight:500;padding:4px 0;margin-bottom:4px}
+.grp .cnt{color:var(--muted);font-weight:400;font-size:12px}
+.ghost{position:fixed;z-index:50;pointer-events:none;opacity:.85;box-shadow:0 6px 18px rgba(0,0,0,.35);margin:0!important;background:#fff;color:#1d1d1b;border-radius:6px}
+.pitem:hover{border-color:var(--accent)}
+.pitem img{width:100%;height:90px;object-fit:contain;display:block;pointer-events:none}
+.pitem .c{font-size:12px;font-weight:500}
+.hint{font-size:12px;color:var(--muted)}
+.fieldwrap{padding:14px;overflow:auto}
+body.dragging-now,body.dragging-now *{cursor:grabbing!important;user-select:none}
+.field{min-height:360px;border:1px solid var(--border);border-radius:12px;padding:16px;background:#fff;color:#111;overflow-x:auto}
+.field.over{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.field .hint{color:#6b6a64}
+.row{position:relative;display:flex;align-items:flex-start;width:max-content;min-width:100%}
+.linkwire{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.linkwire polyline{fill:none;stroke:#111;stroke-width:1.5}
+.tile{position:relative;flex:none;background:transparent;color:#111;border:1px solid transparent;border-radius:6px;margin-right:6px;cursor:grab;text-align:center;touch-action:none;user-select:none}
+.tile:hover{background:#f3f6fb}
+.tile .bus{display:none}
+.tile .tag{position:absolute;font-size:10px;line-height:12px;white-space:nowrap;color:#111;pointer-events:none}
+.tile .tag.k-Q,.tile .tag.k-QS,.tile .tag.k-QSG,.tile .tag.k-QFN{color:#1a3fd1}
+.tile .tag.k-DXN{color:#1c8a2e}
+.tile .dot{position:absolute;width:6px;height:6px;border-radius:50%;background:#111;pointer-events:none}
+.tile .node{position:absolute;width:40px;text-align:center;font-size:11px;color:#111;pointer-events:none;line-height:14px}
+.busline{position:absolute;left:0;right:0;height:0;border-top:1.5px solid #111;pointer-events:none}
+.tile.sel{border-color:var(--accent);background:#e6f1fb;box-shadow:0 0 0 1px var(--accent)}
+.tile.dragging{opacity:.4}
+.tile.ins-l::before,.tile.ins-r::after{content:"";position:absolute;top:0;bottom:0;width:4px;background:var(--accent);border-radius:2px}
+.tile.ins-l::before{left:-5px}.tile.ins-r::after{right:-5px}
+.tile svg{display:block;pointer-events:none}
+.tile{display:flex;flex-direction:column}
+.tile .lbl{margin-top:auto;color:#555;font-size:11px;padding:2px 4px 6px;line-height:1.3}
+.tile .lbl b{font-weight:500}
+.cut{flex:none;width:0;border-left:2px dashed var(--danger);align-self:stretch;margin:0 12px 0 6px;position:relative}
+.sec{flex:none;display:flex;flex-direction:column}
+.sechead{font-size:17px;text-align:center;color:#111;padding:0 6px 14px;white-space:nowrap}
+.tiles{position:relative;display:flex;align-items:flex-start}
+.gap{flex:none;width:36px}
+.emptysec{font-size:12px;color:#6b6a64;padding:30px 8px 0;pointer-events:none}
+.cut span{position:absolute;top:-18px;left:-34px;font-size:11px;color:var(--danger);white-space:nowrap}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.sum{margin-left:auto;font-size:13px;color:var(--muted)}
+.chk{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;font-size:13px}
+.chk input{margin-top:3px}
+dialog{border:1px solid var(--border);border-radius:12px;padding:0;background:var(--surface);color:var(--text);width:min(1000px,calc(100vw - 32px));max-height:calc(100vh - 32px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg{display:flex;flex-direction:column;max-height:calc(100vh - 34px)}
+.dlg h2{margin:0;padding:14px 20px;font-size:18px;font-weight:500;border-bottom:1px solid var(--border)}
+.cols{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:0;flex:1}
+.series{border-right:1px solid var(--border);overflow:auto;padding:8px}
+.series button.s{display:block;width:100%;text-align:left;margin:0 0 6px;padding:10px 12px}
+.series button.s.on{border-color:var(--accent);background:var(--accent-bg)}
+.series .t{font-weight:500}.series .m{font-size:13px;color:var(--muted)}
+.detail{overflow:auto;padding:16px 20px}
+.detail h3.big{margin:0 0 4px;font-size:16px;font-weight:500;color:var(--text)}
+.detail p{margin:0 0 12px;color:var(--muted)}
+.label{font-size:12px;color:var(--muted);margin:14px 0 6px}
+.variants label{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:6px;cursor:pointer}
+.variants label.on{border-color:var(--accent);background:var(--accent-bg)}
+.variants label.off{opacity:.55;cursor:not-allowed}
+.variants .note{display:block;font-size:12px;color:var(--muted)}
+.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.cell{border:1px solid var(--border);border-radius:var(--radius);padding:6px;text-align:center;background:#fff;color:#1d1d1b}
+.cell img{width:100%;height:150px;object-fit:contain;display:block}
+.cell .c{font-size:12px;font-weight:500}
+.foot{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:12px 20px;border-top:1px solid var(--border)}
+.foot .hint{margin-right:auto;font-size:13px}
+.err{color:var(--danger);padding:16px 20px}
+@media (max-width:900px){.layout{grid-template-columns:1fr}.pal{display:flex;gap:8px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--border)}.pal h3{display:none}.pitem{flex:none;width:100px;margin:0}.right{border-left:0;border-top:1px solid var(--border)}.cols{grid-template-columns:1fr}.series{border-right:0;border-bottom:1px solid var(--border);max-height:200px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <input type="text" id="name" value="Новый проект" aria-label="Название проекта" size="22">
+  <div class="seg" id="kv" role="group" aria-label="Класс напряжения"><button data-v="6">6 кВ</button><button data-v="10" class="on">10 кВ</button></div>
+  <button id="open">Серия ячеек</button>
+  <label class="muted" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="showdes" checked>Обозначения</label>
+  <span id="current" class="muted">Серия не выбрана</span>
+  <span class="grow"></span>
+  <button id="load">Открыть</button>
+  <button id="exportdwg" title="Структурная схема в DWG (нужен AutoCAD и запуск через backend/server.py)">Выгрузить DWG</button>
+  <button id="exportdxf" title="Структурная схема в DXF">DXF</button>
+  <button id="save" class="primary">Сохранить</button>
+  <input type="file" id="file" accept="application/json,.json" hidden>
+</header>
+
+<div class="layout">
+  <aside class="pal" id="pal"></aside>
+  <main class="fieldwrap">
+    <div class="field" id="field"></div>
+    <div class="bar">
+      <button id="split">Разделить после выбранной</button>
+      <button id="unsplit">Убрать границу секций</button>
+      <button id="del">Удалить</button>
+      <button id="clear">Очистить поле</button>
+      <label class="muted" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="link" checked>Соединить секции перемычкой</label>
+      <span class="sum" id="sum"></span>
+    </div>
+    <p class="hint" id="msg"></p>
+    <p class="hint" id="linkmsg"></p>
+  </main>
+  <aside class="right">
+    <h3>Функции продукта</h3>
+    <div id="funcs"></div>
+    <p class="hint">Галочки относятся ко всему продукту, а не к отдельным ячейкам.</p>
+  </aside>
+</div>
+
+<dialog id="dlg">
+  <div class="dlg">
+    <h2>Выбор серии и исполнения</h2>
+    <div class="cols">
+      <div class="series" id="series" role="listbox" aria-label="Серии"></div>
+      <div class="detail" id="detail"></div>
+    </div>
+    <div class="foot">
+      <span class="hint" id="hint"></span>
+      <button id="cancel">Отмена</button>
+      <button id="ok" class="primary" disabled>Выбрать</button>
+    </div>
+  </div>
+</dialog>
+
+<script>document.write('<script src="app.js?' + Date.now() + '"><\/script>');</script>
+</body>
+</html>
