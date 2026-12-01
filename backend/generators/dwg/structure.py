@@ -1,6 +1,6 @@
 """Выгрузка структурной (однолинейной) схемы из проекта конфигуратора в DXF и DWG.
 
-Вход — JSON проекта (модель из frontend/app.js: voltage, series.folder, cells[{code}], split, linked).
+Вход — JSON проекта (модель из frontend/app.js: voltage, series.folder, cells[{code}], split, stamp).
 Блоки ячеек берутся из library/cells/<папка>/<папка>.dxf, подписи мест обозначений — из cells.json.
 DWG получается конвертацией DXF через accoreconsole.exe (AutoCAD 2022-2026): без AutoCAD доступен только DXF.
 
@@ -314,7 +314,7 @@ def build_dxf(project, scale=None, sheet=True, captions=False):
         t = msp.add_text("%d СЕКЦИЯ %s кВ" % (num, voltage), height=TITLE_H, dxfattribs={"layer": "TEXT", "style": "GOST"})
         t.set_placement(((x0 + x1) / 2, y_bus + 8), align=TA.BOTTOM_CENTER)
 
-    if project.get("linked", True) and split is not None and 0 < split < len(cells):
+    if split is not None and 0 < split < len(cells):
         a, b = split - 1, split
         pa, pb = cb[a].port, cb[b].port
         if pa and pb:

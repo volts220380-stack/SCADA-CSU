@@ -19,7 +19,7 @@ var selIdx = -1;
 var openGroups = {};
 
 function freshState() {
-  return { format: 1, name: "Новый проект", voltage: "10", series: null, cells: [], split: null, linked: true, functions: {}, showDesignations: true, stamp: {} };
+  return { format: 1, name: "Новый проект", voltage: "10", series: null, cells: [], split: null, functions: {}, showDesignations: true, stamp: {} };
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function persist() { try { localStorage.setItem("project", JSON.stringify(state)); } catch (e) {} }
@@ -152,14 +152,11 @@ function linkPair() {
   return [state.split - 1, state.split];
 }
 function updateLinkUi() {
-  var pair = linkPair(), box = $("link"), msg = $("linkmsg");
-  box.checked = state.linked !== false;
-  box.disabled = !pair;
-  msg.textContent = "";
+  $("linkmsg").textContent = "";
 }
 function drawLink() {
   var pair = linkPair(), msg = $("linkmsg");
-  if (!pair || state.linked === false) return;
+  if (!pair) return;
   var row = $("field").querySelector(".row");
   var a = $("field").querySelector('.tile[data-i="' + pair[0] + '"]'), b = $("field").querySelector('.tile[data-i="' + pair[1] + '"]');
   if (!row || !a || !b) return;
@@ -564,7 +561,6 @@ $("open").onclick = openDialog;
 $("cancel").onclick = function () { $("dlg").close(); };
 $("ok").onclick = applySeries;
 $("showdes").onchange = function () { state.showDesignations = this.checked; persist(); renderField(); };
-$("link").onchange = function () { state.linked = this.checked; persist(); renderField(); };
 $("name").oninput = function () { state.name = this.value; persist(); };
 Array.prototype.forEach.call($("kv").querySelectorAll("button"), function (b) {
   b.onclick = function () { state.voltage = b.dataset.v; persist(); syncTop(); renderField(); };
