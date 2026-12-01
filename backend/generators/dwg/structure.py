@@ -36,9 +36,9 @@ CAPTION_H = 2.0       # подпись «яч. N · AN» (только при ca
 MARGIN = 6.0          # запас вокруг блока (как в SVG), единицы блока
 GAP = 2.0             # зазор между ячейками, мм
 SECTION_GAP = 14.0    # зазор между секциями, мм
-FIELD = (24.0, 411.0)  # по горизонтали схема умещается между левой рамкой и правой, мм
+FIELD = (34.0, 404.0)  # по горизонтали схема умещается между левой рамкой и правой (с запасом под подписи), мм
 BUS_Y = 236.0          # положение шины на листе A3, мм от нижнего края
-MAX_SCALE = 0.23
+MAX_SCALE = 0.42       # схема занимает всю ширину поля, но блоки не раздуваются при малом числе ячеек
 
 
 # ---------------------------------------------------------------- нумерация
@@ -256,6 +256,10 @@ def build_dxf(project, scale=None, sheet=True, captions=False):
     if scale is None:  # масштаб подбирается так, чтобы схема умещалась по ширине листа
         scale = (FIELD[1] - FIELD[0] - n_slots * GAP - sec_gap) / (n_slots * (left_u + right_u))
         scale = max(0.08, min(MAX_SCALE, scale))
+    # высота текста растёт вместе со схемой: 2 мм на мелком масштабе, до 3,5 мм (стандартная высота ЕСКД) на крупном
+    global TEXT_H, NODE_H, TITLE_H, CAPTION_H
+    TEXT_H = NODE_H = CAPTION_H = round(max(2.0, min(3.5, 10.0 * scale)), 1)
+    TITLE_H = round(TEXT_H * 1.8, 1)
     left, right = left_u * scale, right_u * scale
     pitch = left + right + GAP
     used = n_slots * pitch + sec_gap

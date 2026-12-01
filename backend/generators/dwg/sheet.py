@@ -41,6 +41,8 @@ def draw_sheet(doc, msp, stamp):
     if "ARIALB" not in doc.styles:
         doc.styles.add("ARIALB", font="arialbd.ttf")
 
+    # внешняя граница листа (как в чертеже заказчика, тонкая линия по формату A3)
+    msp.add_lwpolyline([(0, 0), (W, 0), (W, H), (0, H)], close=True, dxfattribs={"layer": "SHEET"})
     for ln in _load()["lines"]:
         pts = [tuple(p) for p in ln["p"]]
         layer = "SHEET_THICK" if ln["w"] >= 0.5 else "SHEET"
