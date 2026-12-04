@@ -23,7 +23,8 @@ import ezdxf
 from ezdxf.addons import Importer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import logic  # noqa: E402
+import logic
+import power  # noqa: E402
 from sheet import draw_sheet, draw_sheet_next  # noqa: E402
 from ezdxf.enums import TextEntityAlignment as TA
 
@@ -31,6 +32,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")
 LIB = os.path.join(REPO, "library", "cells")
 
 SHEET_STEP = 440.0    # шаг листов пакета в пространстве модели, мм
+SHEET_W = 420.0  # ширина листа А3 (схема и листы логики)
 TEXT_H = 2.0          # высота позиционных обозначений, мм (как на образце заказчика)
 NODE_H = 2.0          # высота номера узла
 TITLE_H = 3.5         # высота заголовка секции
@@ -361,9 +363,10 @@ def draw_cell_scheme(msp, ox, code, blk, labels, number):
 
 
 def build_package(project, scale=None):
-    """Пакет документации одним чертежом: лист 1 — схема, далее листы логики ОБР по ячейкам.
+    """Пакет документации одним чертежом: лист 1 — схема, лист 2 — цепи питания и связи, далее листы
+    логики ОБР по ячейкам.
 
-    Листы стоят в пространстве модели в ряд с шагом SHEET_STEP. Листы логики входят в пакет, если
+    Листы стоят в пространстве модели в ряд. Листы логики входят в пакет, если
     отмечена функция «Программная блокировка» (functions.blocking). Возвращает (doc, сведения).
     """
     folder = project["series"]["folder"]
@@ -380,20 +383,27 @@ def build_package(project, scale=None):
         pages, warnings = logic.plan(cells, designations(metas, split), metas, split, numbers, voltage)
     else:
         warnings.append("функция «Программная блокировка» не отмечена: листы логики в пакет не вошли")
+    total = 1 + (1 if cells else 0) + len(pages)
+    if cells and not power.SOURCE_SHEET:
+        warnings.append("лист «Цепи питания и связи»: номер листа в ссылке «См. Лист» не заполнен (лист цепей питания ГШСЗП в пакет ещё не входит)")
     main_project = dict(project)
     stamp = dict(project.get("stamp") or {})
-    stamp.setdefault("sheets", str(1 + len(pages)))
+    stamp.setdefault("sheets", str(total))
     main_project["stamp"] = stamp
     doc = build_dxf(main_project, scale)
     msp = doc.modelspace()
     labels = designations(metas, split)
+    ox = SHEET_STEP  # левый край следующего листа
+    if cells:
+        numbers = [cell_no(i, split) for i in range(len(cells))]
+        ox += power.draw(doc, msp, ox, numbers, split, 2) + SHEET_STEP - SHEET_W
     for k, page in enumerate(pages):
-        ox = SHEET_STEP * (k + 1)
         i = page["index"]
-        draw_sheet_next(doc, msp, ox, page["title"], k + 2)
+        draw_sheet_next(doc, msp, ox, page["title"], k + 3)
         draw_cell_scheme(msp, ox, cells[i]["code"], blocks[cells[i]["code"]], labels[i], page["number"])
         logic.draw_table(msp, ox, page, voltage)
-    return doc, {"sheets": 1 + len(pages), "warnings": warnings}
+        ox += SHEET_STEP
+    return doc, {"sheets": total, "warnings": warnings}
 
 
 def build_logic_book(project, drafts=None, scale=None, assumptions=None):

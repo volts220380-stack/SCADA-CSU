@@ -3,3 +3,5 @@ __pycache__/
 .claude/settings.local.json
 *.bak
 *.log
+*.dwl
+*.dwl2
