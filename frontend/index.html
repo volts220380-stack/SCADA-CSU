@@ -112,6 +112,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <button id="stampbtn" title="Основная надпись листа: обозначение, наименование, подписи">Штамп</button>
   <button id="exportdwg" class="primary" title="DWG: схема, листы ГШСЗП, цепи питания и связи, листы ячеек (нужен AutoCAD и запуск через backend/server.py)">Сформировать пакет документации</button>
   <button id="exportdxf" title="Тот же пакет листов в DXF">DXF</button>
+  <button id="switchbtn" title="Бланки переключений в Word по схеме проекта (проект, требует проверки)">Бланки переключений</button>
   <button id="save">Сохранить</button>
   <input type="file" id="file" accept="application/json,.json" hidden>
 </header>
@@ -161,6 +162,19 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <label for="st-utv">Утвердил</label><input type="text" id="st-utv">
     </div>
     <div class="foot"><span class="hint">Пустые поля остаются пустыми в штампе</span><button id="st-cancel">Отмена</button><button id="st-ok" class="primary">Применить</button></div>
+  </div>
+</dialog>
+
+<dialog id="swdlg">
+  <div class="dlg">
+    <h2>Бланки переключений</h2>
+    <div class="detail">
+      <p>Проект: последовательности не утверждены, перед применением их должен проверить оперативный персонал.</p>
+      <label class="chk"><input type="checkbox" id="sw-all" checked><b>Все бланки</b></label>
+      <div id="sw-list"></div>
+      <p class="hint" id="sw-warn" style="white-space:pre-line"></p>
+    </div>
+    <div class="foot"><span class="hint" id="sw-hint"></span><button id="sw-cancel">Закрыть</button><button id="sw-ok" class="primary">Выгрузить Word</button></div>
   </div>
 </dialog>
 

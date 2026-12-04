@@ -518,6 +518,53 @@ function exportScheme(fmt) {
     .then(function () { btns.forEach(function (b) { b.disabled = false; }); });
 }
 
+/* ---------- бланки переключений (backend/generators/docx/switching.py) ---------- */
+
+function swPost(url) {
+  return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) })
+    .then(function (r) {
+      if (!r.ok) return r.json().then(function (e) { throw new Error(e.error || ("Ошибка " + r.status)); });
+      return r;
+    });
+}
+function swBoxes() { return Array.prototype.slice.call($("sw-list").querySelectorAll("input")); }
+function swUpdate() {
+  var n = swBoxes().filter(function (b) { return b.checked; }).length;
+  $("sw-hint").textContent = "Выбрано бланков: " + n + " из " + swBoxes().length;
+  $("sw-all").checked = n > 0 && n === swBoxes().length;
+  $("sw-ok").disabled = !n;
+}
+function openSwitching() {
+  if (!state.series || !state.cells.length) { say("Сначала выберите серию и соберите схему.", true); return; }
+  swPost("/api/switching/list")
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      $("sw-list").innerHTML = d.operations.map(function (o) {
+        return '<label class="chk"><input type="checkbox" checked value="' + esc(o.id) + '"><span>' + esc(o.title) + ' <span class="muted">· шагов: ' + o.steps + "</span></span></label>";
+      }).join("") || '<p class="hint">Для этой схемы ни один бланк не составлен.</p>';
+      $("sw-warn").textContent = d.warnings.length ? "Обратите внимание:\n" + d.warnings.join("\n") : "";
+      swBoxes().forEach(function (b) { b.onchange = swUpdate; });
+      swUpdate(); $("swdlg").showModal();
+    })
+    .catch(function (e) { say("Не удалось составить бланки: " + e.message, true); });
+}
+function exportSwitching() {
+  var ids = swBoxes().filter(function (b) { return b.checked; }).map(function (b) { return b.value; });
+  $("sw-ok").disabled = true;
+  swPost("/api/switching?ids=" + encodeURIComponent(ids.join(",")))
+    .then(function (r) { return r.blob(); })
+    .then(function (blob) {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = (state.name || "scheme").replace(/[\/:*?"<>|]+/g, "_") + " - бланки переключений.docx";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      $("swdlg").close(); say("Бланки переключений выгружены: " + ids.length + ". Перед применением их нужно проверить.");
+    })
+    .catch(function (e) { $("sw-warn").textContent = "Не удалось выгрузить: " + e.message; })
+    .then(function () { $("sw-ok").disabled = false; });
+}
+
 /* ---------- штамп (основная надпись) ---------- */
 
 var STAMP_FIELDS = ["code", "object", "title", "stage", "sheet", "sheets", "razrab", "prov", "nkontr", "utv"];
@@ -637,6 +684,10 @@ $("st-cancel").onclick = function () { $("stampdlg").close(); };
 $("st-ok").onclick = applyStamp;
 $("exportdwg").onclick = function () { exportScheme("dwg"); };
 $("exportdxf").onclick = function () { exportScheme("dxf"); };
+$("switchbtn").onclick = openSwitching;
+$("sw-cancel").onclick = function () { $("swdlg").close(); };
+$("sw-ok").onclick = exportSwitching;
+$("sw-all").onchange = function () { var on = this.checked; swBoxes().forEach(function (b) { b.checked = on; }); swUpdate(); };
 $("load").onclick = function () { $("file").click(); };
 $("file").onchange = function () { if (this.files[0]) loadFile(this.files[0]); this.value = ""; };
 document.addEventListener("keydown", function (e) {
