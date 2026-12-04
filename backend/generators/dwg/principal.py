@@ -50,12 +50,12 @@ def prepare(pages, numbers):
         i, n, ctx = page["index"], page["number"], page["ctx"]
         kind = KINDS.get(page["role"])
         if not kind:
-            warnings.append("ячейка %d: принципиальная схема не сделана, в чертеже-образце нет схемы для такой ячейки" % n)
+            warnings.append("ячейка %d: принципиальная схема и клеммные ряды не сделаны, в чертеже-образце нет таких листов для этой ячейки" % n)
             continue
         key, need = kind
         lost = [k for k in need if not ctx.get(k)]
         if lost:
-            warnings.append("ячейка %d: принципиальная схема не сделана, в схеме ячейки нет аппаратов %s" % (n, ", ".join(lost)))
+            warnings.append("ячейка %d: принципиальная схема и клеммные ряды не сделаны, в схеме ячейки нет аппаратов %s" % (n, ", ".join(lost)))
             continue
         page["principal"] = (key, {
             "N": str(n), "SEC": ctx["SEC"],
@@ -72,7 +72,7 @@ def _fill(s, values):
     return re.sub(r"@([A-Z]+)@", lambda m: values[m.group(1)], s)
 
 
-def _add(layout, e, ox, values, layer):
+def add_entity(layout, e, ox, values, layer):
     t = e["t"]
     a = {"layer": layer}
     if "c" in e:
@@ -120,12 +120,12 @@ def _add(layout, e, ox, values, layer):
         layout.add_blockref(e["block"], (ox + e["p"][0], e["p"][1]),
                             dxfattribs=dict(a, xscale=e["s"][0], yscale=e["s"][1], rotation=e["rot"]))
         for att in e["atts"]:
-            _add(layout, att, ox, values, layer)
+            add_entity(layout, att, ox, values, layer)
     else:
         raise ValueError("Неизвестный объект принципиальной схемы: %s" % t)
 
 
-def _setup(doc):
+def setup(doc):
     if LAYER not in doc.layers:
         doc.layers.add(LAYER, color=7)
     for name, font in STYLES.values():
@@ -137,13 +137,13 @@ def _setup(doc):
         doc.blocks.new(name)
     for name in missing:
         for e in blocks[name]:
-            _add(doc.blocks.get(name), e, 0.0, {}, "0")
+            add_entity(doc.blocks.get(name), e, 0.0, {}, "0")
 
 
 def draw(doc, msp, ox, page, number):
     """Лист принципиальной схемы одной ячейки; page["principal"] заполняет prepare()."""
     key, values = page["principal"]
     draw_sheet_next(doc, msp, ox, [TITLE, page["title"][0]], number)
-    _setup(doc)
+    setup(doc)
     for e in load()["sheets"][key]:
-        _add(msp, e, ox, values, LAYER)
+        add_entity(msp, e, ox, values, LAYER)

@@ -28,6 +28,7 @@ import logic
 import power  # noqa: E402
 import principal  # noqa: E402
 from sheet import draw_sheet, draw_sheet_next  # noqa: E402
+import terminals  # noqa: E402
 from ezdxf.enums import TextEntityAlignment as TA
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -382,7 +383,7 @@ def draw_cell_sheets(doc, msp, ox, number, page, code, blocks, labels, voltage):
 
 def build_package(project, scale=None):
     """Пакет документации одним чертежом: лист 1 — схема, лист 2 — цепи питания и связи, далее по каждой
-    ячейке лист логики ОБР, лист блок-схем и лист принципиальной схемы.
+    ячейке лист логики ОБР, лист блок-схем, лист принципиальной схемы и лист клеммных рядов.
 
     Листы стоят в пространстве модели в ряд вплотную. Листы ячеек входят в пакет, если
     отмечена функция «Программная блокировка» (functions.blocking). Возвращает (doc, сведения).
@@ -404,7 +405,7 @@ def build_package(project, scale=None):
         warnings += principal.prepare(pages, numbers)
     else:
         warnings.append("функция «Программная блокировка» не отмечена: листы логики и принципиальные схемы ячеек в пакет не вошли")
-    total = 1 + (1 if cells else 0) + sum(sheets_of(p) + bool(p["principal"]) for p in pages)
+    total = 1 + (1 if cells else 0) + sum(sheets_of(p) + 2 * bool(p["principal"]) for p in pages)
     if cells and not power.SOURCE_SHEET:
         warnings.append("лист «Цепи питания и связи»: номер листа в ссылке «См. Лист» не заполнен (лист цепей питания ГШСЗП в пакет ещё не входит)")
     main_project = dict(project)
@@ -423,8 +424,9 @@ def build_package(project, scale=None):
         i = page["index"]
         ox, number = draw_cell_sheets(doc, msp, ox, number, page, cells[i]["code"], blocks, labels[i], voltage)
         if page["principal"]:
-            principal.draw(doc, msp, ox, page, number)
-            ox, number = ox + SHEET_W, number + 1
+            for kind in (principal, terminals):
+                kind.draw(doc, msp, ox, page, number)
+                ox, number = ox + SHEET_W, number + 1
     return doc, {"sheets": total, "warnings": warnings}
 
 
