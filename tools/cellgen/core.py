@@ -31,13 +31,16 @@ class Cell:
         self.layer = None
         self.layers = []
 
-    def tag(self, kind, x, y, anchor="start", n=1):
+    def tag(self, kind, x, y, anchor="start", n=1, order=0):
         """Место позиционного обозначения (Q, QS, QSG, QFN, CG, DXN, FV, FU, TV, TA, T).
 
         x, y в тех же пикселях, что и геометрия; в cells.json уходят в единицах чертежа
         (как координаты SVG). n=3 — группа из трёх фаз (FU1-FU3). Номера выдаёт интерфейс.
         """
-        self.tags.append({"kind": kind, "x": round(x / PX_PER_UNIT, 2), "y": round(y / PX_PER_UNIT, 2), "anchor": anchor, "n": n})
+        t = {"kind": kind, "x": round(x / PX_PER_UNIT, 2), "y": round(y / PX_PER_UNIT, 2), "anchor": anchor, "n": n}
+        if order:  # номера внутри ячейки выдаются сначала тегам с меньшим order, затем сверху вниз
+            t["order"] = order
+        self.tags.append(t)
 
     def _add(self, item):
         self.items.append(item)
@@ -204,8 +207,11 @@ def ground_side(c, x, y, h=14):
 
 
 def ground_switch(c, x_far, y, x_contact):
-    """Заземлитель: знак земли слева, точка, линия и поперечная черта у контакта."""
-    c.tag("QSG", x_far - 6, y, "end")
+    """Заземлитель трёхпозиционного аппарата: знак земли слева, точка, линия и черта у контакта.
+
+    Отдельного обозначения нет: по проектам заказчика он называется «ЗН QS1» / «ЗН QFN1».
+    QSG получают только заземлители сборных шин (blade(..., "QSG")).
+    """
     ground_side(c, x_far, y, 12)
     c.dot(x_far + 26, y, 3)
     c.line(x_far + 20, y, x_contact, y)

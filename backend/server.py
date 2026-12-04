@@ -56,7 +56,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 out = os.path.join(tmp, "scheme." + fmt)
-                structure.export(project, out, scale)
+                info = structure.export(project, out, scale)
                 data = open(out, "rb").read()
         except Exception as e:  # noqa: BLE001 - сообщение уходит пользователю
             return self._json(500, {"error": str(e)})
@@ -64,6 +64,7 @@ class Handler(SimpleHTTPRequestHandler):
         safe = "".join(ch if ch not in '\\/:*?"<>|' else "_" for ch in name)
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("X-Package-Info", urllib.parse.quote(json.dumps(info, ensure_ascii=False)))
         self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(safe + "." + fmt))
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()

@@ -9,7 +9,9 @@
 @media (prefers-color-scheme:dark){:root{--bg:#1c1c1a;--surface:#262624;--surface2:#2d2d2a;--text:#ecebe5;--muted:#a3a198;--border:#434340;--accent:#85b7eb;--accent-bg:#14304d;--danger:#f09595}}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
-button,input{font:inherit;color:inherit}
+button,input,select{font:inherit;color:inherit}
+select{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:6px 10px}
+[hidden]{display:none!important}
 button{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:6px 12px;cursor:pointer}
 button:hover:not(:disabled){border-color:var(--muted)}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -108,9 +110,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <span class="grow"></span>
   <button id="load">Открыть</button>
   <button id="stampbtn" title="Основная надпись листа: обозначение, наименование, подписи">Штамп</button>
-  <button id="exportdwg" title="Структурная схема в DWG (нужен AutoCAD и запуск через backend/server.py)">Выгрузить DWG</button>
-  <button id="exportdxf" title="Структурная схема в DXF">DXF</button>
-  <button id="save" class="primary">Сохранить</button>
+  <button id="exportdwg" class="primary" title="DWG: схема и листы логики блокировки (нужен AutoCAD и запуск через backend/server.py)">Сформировать пакет документации</button>
+  <button id="exportdxf" title="Тот же пакет листов в DXF">DXF</button>
+  <button id="save">Сохранить</button>
   <input type="file" id="file" accept="application/json,.json" hidden>
 </header>
 
@@ -125,7 +127,15 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <button id="clear">Очистить поле</button>
       <span class="sum" id="sum"></span>
     </div>
-    <p class="hint" id="msg"></p>
+    <div class="bar" id="rolebox" hidden>
+      <label class="muted" for="role">Назначение выбранной ячейки</label>
+      <select id="role">
+        <option value="">авто</option><option value="input">Ввод</option><option value="feeder">Отходящая линия</option>
+        <option value="sv">СВ</option><option value="sr">СР (СВН)</option><option value="vt">ТН + ЗСШ</option><option value="none">Без листа логики</option>
+      </select>
+      <input type="text" id="cellname" aria-label="Название ячейки" size="18">
+    </div>
+    <p class="hint" id="msg" style="white-space:pre-line"></p>
     <p class="hint" id="linkmsg"></p>
   </main>
   <aside class="right">

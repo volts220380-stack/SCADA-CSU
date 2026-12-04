@@ -107,6 +107,8 @@ function moveCell(from, to) {
   removeCell(from);
   if (to > from) to--;
   insertCell(to, c.code);
+  state.cells[to] = c;
+  changed();
 }
 function changed() { persist(); renderField(); }
 
@@ -140,6 +142,47 @@ function fieldScale(infos) {
 }
 
 var renderToken = 0;
+
+/* ---------- назначение ячеек ---------- */
+
+/* Роли и названия ячеек для листов логики, как roles_and_names() в backend/generators/dwg/logic.py. */
+function rolesAndNames(metas) {
+  var sec = function (i) { return state.split === null || i < state.split ? 1 : 2; };
+  var roles = state.cells.map(function (c, i) {
+    var kinds = {};
+    ((metas[i] && metas[i].tags) || []).forEach(function (t) { kinds[t.kind] = true; });
+    if (c.code === "SV") return "sv";
+    if (c.code === "SR") return "sr";
+    if (kinds.TV && kinds.QSG) return "vt";
+    return kinds.Q ? "feeder" : null;
+  });
+  [1, 2].forEach(function (s) {
+    var idx = roles.map(function (r, i) { return r === "feeder" && sec(i) === s ? i : -1; }).filter(function (i) { return i >= 0; });
+    if (idx.length) roles[s === 1 ? idx[0] : idx[idx.length - 1]] = "input";
+  });
+  state.cells.forEach(function (c, i) { if (c.role) roles[i] = c.role === "none" ? null : c.role; });
+  var inputs = 0, feeders = 0;
+  var auto = roles.map(function (r, i) {
+    if (r === "input") return "Ввод-" + (++inputs);
+    if (r === "feeder") return "Ф-" + (++feeders);
+    if (r === "sv") return "СВ";
+    if (r === "sr") return "СВН";
+    if (r === "vt") return "ТН-" + sec(i) + "+ЗНСШ-" + sec(i);
+    return "";
+  });
+  return { roles: roles, auto: auto, names: auto.map(function (a, i) { return state.cells[i].name || a; }) };
+}
+var lastRoles = null;
+function updateRoleUi(info) {
+  if (info) lastRoles = info;
+  var show = selIdx >= 0 && selIdx < state.cells.length;
+  $("rolebox").hidden = !show;
+  if (!show) return;
+  var c = state.cells[selIdx];
+  if (document.activeElement !== $("cellname")) $("cellname").value = c.name || "";
+  $("role").value = c.role || "";
+  $("cellname").placeholder = (lastRoles && lastRoles.auto[selIdx]) || "название ячейки";
+}
 
 /* ---------- перемычка между секциями ---------- */
 
@@ -179,8 +222,10 @@ function drawLink() {
    группа из трёх фаз (n = 3) занимает три номера и пишется диапазоном: FU1-FU3. */
 function designations(metas) {
   var counters = {};
-  return metas.map(function (m) {
-    var tags = ((m && m.tags) || []).slice().sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+  return metas.map(function (m, i) {
+    /* в секции 2 ветвь заземлителя шин нумеруется перед ТН (на чертеже заказчика секция зеркальна) */
+    var sign = state.split !== null && i >= state.split ? -1 : 1;
+    var tags = ((m && m.tags) || []).slice().sort(function (a, b) { return sign * ((a.order || 0) - (b.order || 0)) || a.y - b.y || a.x - b.x; });
     return tags.map(function (t) {
       var from = (counters[t.kind] || 0) + 1;
       counters[t.kind] = from + t.n - 1;
@@ -287,16 +332,20 @@ function renderField() {
   updateLinkUi();
   if (!cells.length) {
     renderToken++;
+    $("rolebox").hidden = true;
     field.innerHTML = '<p class="hint">' + (state.series ? "Нажмите на ячейку слева или перетащите её сюда." : "Выберите серию ячеек, затем собирайте схему.") + "</p>";
     return;
   }
   var token = ++renderToken;
+  updateRoleUi();
   var metas = [];
   Promise.all(cells.map(function (c, i) {
     return cellMeta(c.code).then(function (m) { metas[i] = m; return m ? loadSvg(state.series.folder, m.svg) : null; });
   })).then(function (infos) {
     if (token !== renderToken) return;
     var labels = designations(metas);
+    var roleInfo = rolesAndNames(metas);
+    updateRoleUi(roleInfo);
     var sc = fieldScale(infos);
     var known = infos.filter(Boolean);
     var offs = infos.map(function (i) { return i ? Math.round(-i.vby * sc) : 0; });
@@ -308,11 +357,11 @@ function renderField() {
     var tiles = cells.map(function (c, i) {
       var info = infos[i];
       var node = cellNo(i);
-      return '<div class="tile' + (i === selIdx ? " sel" : "") + '" data-i="' + i + '" data-ax="' + maxLeft + '" data-py="' + (metas[i] && metas[i].port ? Math.round(maxOff + metas[i].port.y * sc) : "") + '" data-h="' + tileH + '" style="width:' + tileW + "px;height:" + (tileH + 40) + "px;padding-top:" + (info ? maxOff - offs[i] : 0) + 'px">' +
+      return '<div class="tile' + (i === selIdx ? " sel" : "") + '" data-i="' + i + '" data-ax="' + maxLeft + '" data-py="' + (metas[i] && metas[i].port ? Math.round(maxOff + metas[i].port.y * sc) : "") + '" data-h="' + tileH + '" style="width:' + tileW + "px;height:" + (tileH + 54) + "px;padding-top:" + (info ? maxOff - offs[i] : 0) + 'px">' +
         (info ? '<div style="margin-left:' + (maxLeft - lefts[i]) + 'px;width:' + Math.round(info.vbw * sc) + 'px">' + svgHtml(info, sc) + "</div>" : '<div style="padding:30px 10px">' + esc(c.code) + "</div>") +
         (state.showDesignations ? tagHtml(labels[i], maxLeft, maxOff, sc) : "") +
         '<i class="dot" style="left:' + (maxLeft - 3) + "px;top:" + (maxOff - 3) + 'px"></i><span class="node" style="left:' + (maxLeft - 20) + "px;top:" + (maxOff - 20) + 'px">' + node + "</span>" +
-        '<div class="lbl"><b>' + esc(c.code) + "</b><br>яч. " + cellNo(i) + " · A" + cellNo(i) + "</div></div>";
+        '<div class="lbl"><b>' + esc(c.code) + "</b><br>яч. " + cellNo(i) + " · A" + cellNo(i) + (roleInfo.names[i] ? "<br>" + esc(roleInfo.names[i]) : "") + "</div></div>";
     });
     function section(n, list) {
       return '<div class="sec"><div class="sechead">' + n + " СЕКЦИЯ " + state.voltage + ' кВ</div><div class="tiles"' + (list.length ? "" : ' style="min-width:' + tileW + 'px"') + '><div class="busline" style="top:' + maxOff + 'px"></div>' + (list.length ? list.join("") : '<div class="emptysec">перетащите ячейки сюда</div>') + "</div></div>";
@@ -443,10 +492,12 @@ function exportScheme(fmt) {
   if (!state.series || !state.cells.length) { say("Сначала выберите серию и соберите схему.", true); return; }
   var btns = [$("exportdwg"), $("exportdxf")];
   btns.forEach(function (b) { b.disabled = true; });
-  say(fmt === "dwg" ? "Выгружаю DWG, это может занять до минуты…" : "Выгружаю DXF…");
+  say(fmt === "dwg" ? "Формирую пакет документации, это может занять до минуты…" : "Выгружаю DXF…");
+  var info = null;
   fetch("/api/export?format=" + fmt, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) })
     .then(function (r) {
       if (!r.ok) return r.json().then(function (e) { throw new Error(e.error || ("Ошибка " + r.status)); });
+      try { info = JSON.parse(decodeURIComponent(r.headers.get("X-Package-Info") || "null")); } catch (e) {}
       return r.blob();
     })
     .then(function (blob) {
@@ -455,7 +506,7 @@ function exportScheme(fmt) {
       a.download = (state.name || "scheme").replace(/[\/:*?"<>|]+/g, "_") + "." + fmt;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-      say("Схема выгружена: " + a.download + ".");
+      say("Пакет сформирован: " + a.download + (info ? ", листов: " + info.sheets : "") + "." + (info && info.warnings.length ? "\nОбратите внимание: " + info.warnings.join("; ") + "." : ""));
     })
     .catch(function (e) {
       say("Не удалось выгрузить: " + e.message + (location.protocol === "file:" ? " (откройте страницу через backend/server.py)" : ""), true);
@@ -575,6 +626,8 @@ $("unsplit").onclick = function () { state.split = null; changed(); };
 $("del").onclick = function () { if (selIdx >= 0) removeCell(selIdx); };
 $("clear").onclick = function () { if (confirm("Убрать все ячейки с поля?")) { state.cells = []; state.split = null; selIdx = -1; changed(); } };
 $("save").onclick = saveFile;
+$("role").onchange = function () { if (selIdx < 0) return; if (this.value) state.cells[selIdx].role = this.value; else delete state.cells[selIdx].role; changed(); };
+$("cellname").onchange = function () { if (selIdx < 0) return; var v = this.value.trim(); if (v) state.cells[selIdx].name = v; else delete state.cells[selIdx].name; changed(); };
 $("stampbtn").onclick = openStamp;
 $("st-cancel").onclick = function () { $("stampdlg").close(); };
 $("st-ok").onclick = applyStamp;

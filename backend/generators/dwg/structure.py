@@ -23,12 +23,14 @@ import ezdxf
 from ezdxf.addons import Importer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sheet import draw_sheet  # noqa: E402
+import logic  # noqa: E402
+from sheet import draw_sheet, draw_sheet_next  # noqa: E402
 from ezdxf.enums import TextEntityAlignment as TA
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 LIB = os.path.join(REPO, "library", "cells")
 
+SHEET_STEP = 440.0    # шаг листов пакета в пространстве модели, мм
 TEXT_H = 2.0          # высота позиционных обозначений, мм (как на образце заказчика)
 NODE_H = 2.0          # высота номера узла
 TITLE_H = 3.5         # высота заголовка секции
@@ -50,18 +52,20 @@ def cell_no(i, split):
     return 2 * i + 1 if i < split else 2 * (i - split) + 2
 
 
-def designations(metas):
+def designations(metas, split=None):
     """Сквозные позиционные обозначения по видам (Q1, QS1, FU1-FU3…), как designations() в app.js."""
     counters = {}
     out = []
-    for m in metas:
-        tags = sorted((m or {}).get("tags", []), key=lambda t: (t["y"], t["x"]))
+    for i, m in enumerate(metas):
+        # в секции 2 ветвь заземлителя шин стоит перед ТН (на чертеже заказчика секция зеркальна)
+        sign = -1 if split is not None and i >= split else 1
+        tags = sorted((m or {}).get("tags", []), key=lambda t: (sign * t.get("order", 0), t["y"], t["x"]))
         row = []
         for t in tags:
             start = counters.get(t["kind"], 0) + 1
             counters[t["kind"]] = start + t["n"] - 1
             text = t["kind"] + str(start) if t["n"] == 1 else "%s%d-%s%d" % (t["kind"], start, t["kind"], start + t["n"] - 1)
-            row.append({"text": text, "x": t["x"], "y": -t["y"], "anchor": t["anchor"]})  # y вверх, как в DXF
+            row.append({"text": text, "x": t["x"], "y": -t["y"], "anchor": t["anchor"], "order": t.get("order", 0)})  # y вверх, как в DXF
         out.append(row)
     return out
 
@@ -279,7 +283,7 @@ def build_dxf(project, scale=None, sheet=True, captions=False):
     else:
         sec_ranges = [(1, 0, split)] + ([(2, split, len(cells))] if split < len(cells) else [(2, split, split)])
 
-    labels = designations([b.meta for b in cb])
+    labels = designations([b.meta for b in cb], split)
     placed_all = []  # занятые прямоугольники подписей всей схемы, чтобы подписи соседних ячеек не налезали друг на друга
     for i, c in enumerate(cells):
         ox, oy, sc, blk = world[i]
@@ -325,6 +329,69 @@ def build_dxf(project, scale=None, sheet=True, captions=False):
     if sheet:
         draw_sheet(doc, msp, stamp)
     return doc
+
+
+# ---------------------------------------------------------------- пакет документации
+
+def draw_cell_scheme(msp, ox, code, blk, labels, number):
+    """Фрагмент схемы одной ячейки слева на листе логики."""
+    global TEXT_H
+    top, height, width = 258.0, 122.0, 118.0
+    sc = min(0.9, height / -blk.miny, width / (blk.maxx - blk.minx))
+    nx = ox + 86.0 - (blk.maxx + blk.minx) / 2 * sc
+    msp.add_blockref(code, (nx, top), dxfattribs={"xscale": sc, "yscale": sc, "zscale": sc, "layer": "CELL"})
+    on_bus = [x for s in blk.segs for x, y in ((s[0], s[1]), (s[2], s[3])) if abs(y) < 0.5]
+    right = max([25.0] + [x * sc + 10 for x in on_bus])
+    msp.add_line((nx - 25, top), (nx + right, top), dxfattribs={"layer": "BUS", "lineweight": 50})
+    msp.add_circle((nx, top), 1.6, dxfattribs={"layer": "BUS"})
+    h = msp.add_hatch(color=7, dxfattribs={"layer": "BUS"})
+    h.paths.add_polyline_path([(nx + 1.6 * math.cos(a * math.pi / 8), top + 1.6 * math.sin(a * math.pi / 8)) for a in range(16)], is_closed=True)
+    t = msp.add_text(str(number), height=6.0, dxfattribs={"layer": "TEXT", "style": "GOST"})
+    t.set_placement((nx, top + 3.5), align=TA.BOTTOM_CENTER)
+    previous, TEXT_H = TEXT_H, 4.0
+    try:
+        for text, tx, ty, anchor in place_labels([(nx, top, sc, blk)], 0, labels, []):
+            kind = text.split("-")[0].rstrip("0123456789")
+            t = msp.add_text(text, height=TEXT_H, dxfattribs={"layer": "TEXT", "style": "GOST", "color": KIND_COLOR.get(kind, 7)})
+            t.set_placement((tx, ty), align=ALIGN[anchor])
+    finally:
+        TEXT_H = previous
+
+
+def build_package(project, scale=None):
+    """Пакет документации одним чертежом: лист 1 — схема, далее листы логики ОБР по ячейкам.
+
+    Листы стоят в пространстве модели в ряд с шагом SHEET_STEP. Листы логики входят в пакет, если
+    отмечена функция «Программная блокировка» (functions.blocking). Возвращает (doc, сведения).
+    """
+    folder = project["series"]["folder"]
+    _, blocks = load_series(folder)
+    cells = project["cells"]
+    split = project.get("split")
+    if split is not None and not (0 < split <= len(cells)):
+        split = None
+    voltage = str(project.get("voltage", "10"))
+    metas = [blocks[c["code"]].meta if c["code"] in blocks else None for c in cells]
+    pages, warnings = [], []
+    if (project.get("functions") or {}).get("blocking"):
+        numbers = [cell_no(i, split) for i in range(len(cells))]
+        pages, warnings = logic.plan(cells, designations(metas, split), metas, split, numbers, voltage)
+    else:
+        warnings.append("функция «Программная блокировка» не отмечена: листы логики в пакет не вошли")
+    main_project = dict(project)
+    stamp = dict(project.get("stamp") or {})
+    stamp.setdefault("sheets", str(1 + len(pages)))
+    main_project["stamp"] = stamp
+    doc = build_dxf(main_project, scale)
+    msp = doc.modelspace()
+    labels = designations(metas, split)
+    for k, page in enumerate(pages):
+        ox = SHEET_STEP * (k + 1)
+        i = page["index"]
+        draw_sheet_next(doc, msp, ox, page["title"], k + 2)
+        draw_cell_scheme(msp, ox, cells[i]["code"], blocks[cells[i]["code"]], labels[i], page["number"])
+        logic.draw_table(msp, ox, page, voltage)
+    return doc, {"sheets": 1 + len(pages), "warnings": warnings}
 
 
 # ---------------------------------------------------------------- DWG
@@ -373,18 +440,18 @@ def dxf_to_dwg(dxf_path, dwg_path, version="2018", timeout=180):
 
 
 def export(project, out_path, scale=None):
-    """Строит схему и сохраняет в .dxf или .dwg (по расширению). Возвращает путь файла."""
-    doc = build_dxf(project, scale)
+    """Строит пакет документации и сохраняет в .dxf или .dwg (по расширению). Возвращает сведения о пакете."""
+    doc, info = build_package(project, scale)
     ext = os.path.splitext(out_path)[1].lower()
     if ext == ".dxf":
         doc.saveas(out_path)
-        return out_path
+        return info
     if ext == ".dwg":
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             tmp_dxf = os.path.join(tmp, "scheme.dxf")
             doc.saveas(tmp_dxf)
             dxf_to_dwg(tmp_dxf, out_path)
-        return out_path
+        return info
     raise ValueError("Расширение выходного файла должно быть .dxf или .dwg")
 
 
@@ -395,7 +462,10 @@ def main():
     ap.add_argument("--scale", type=float, default=None, help="масштаб блоков; по умолчанию подбирается по ширине листа A3")
     a = ap.parse_args()
     project = json.load(open(a.project, encoding="utf-8"))
-    print(export(project, a.out, a.scale))
+    info = export(project, a.out, a.scale)
+    print("%s: листов %d" % (a.out, info["sheets"]))
+    for w in info["warnings"]:
+        print(" -", w)
 
 
 if __name__ == "__main__":

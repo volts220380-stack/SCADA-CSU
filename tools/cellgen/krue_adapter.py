@@ -31,6 +31,7 @@ DESCRIPTIONS = {
     "GCvt": "Комбинированная заземляющая и измерительная ячейка с VT",
     "D": "Секционная или проходная ячейка без коммутационного аппарата",
     "I": "Вводная ячейка с выключателем и измерительными трансформаторами",
+    "FvtZS": "Ячейка трансформатора напряжения с заземлителем сборных шин (Fvt + ЗСШ)",
     "SV": "Секционный выключатель (СВ): выключатель Q, разъединитель QS, индикатор напряжения, начало перемычки на СР",
     "SR": "Секционный разъединитель (СР, СВН): разъединитель QFN, индикатор напряжения, конец перемычки от СВ",
 }
@@ -142,6 +143,23 @@ def cell_Fvt():
     return c
 
 
+def cell_FvtZS():
+    """Fvt и заземлитель сборных шин с индикатором напряжения шин, как ячейки 5 и 4 в проекте заказчика."""
+    c = cell_Fvt()
+    c.code, c.title = "FvtZS", DESCRIPTIONS["FvtZS"]
+    prev, c.layer = c.layer, "BUS"
+    c.line(154, 0, 215, 0)
+    c.layer = prev
+    c.line(190, 0, 190, 110)
+    c.line(170, 110, 210, 110)
+    earth_branch(c, 192)
+    c.line(190, 30, 275, 30)
+    voltage_indicator(c, 275, 30)
+    for t in c.tags[-2:]:  # DXN шин нумеруется после DXN кабеля ТН
+        t["order"] = 1
+    return c
+
+
 def earth_branch(c, x):
     """Ветвь заземлителя сборных шин: нож, точка заземления и знак земли."""
     blade(c, x - 2 - 41, 140, x - 2, 180, "QSG")
@@ -233,6 +251,7 @@ GROUPS = {
     "GCvt": "Ячейки ТН",
     "D": "Секционные ячейки",
     "I": "Вводные ячейки",
+    "FvtZS": "Ячейки ТН",
     "SV": "Секционные ячейки",
     "SR": "Секционные ячейки",
 }
@@ -268,7 +287,7 @@ def cell_SR():
     return from_json("SR", [("QFN", -14, 60, "end"), ("CG", 62, 150, "start"), ("DXN", 62, 172, "start")])
 
 
-BUILDERS = [cell_V, cell_C, cell_Cvt, cell_F, cell_TCH, cell_Fvt, cell_G, cell_GCvt, cell_D, cell_I, cell_SV, cell_SR]
+BUILDERS = [cell_V, cell_C, cell_Cvt, cell_F, cell_TCH, cell_Fvt, cell_G, cell_GCvt, cell_D, cell_I, cell_SV, cell_SR, cell_FvtZS]
 
 
 def main():

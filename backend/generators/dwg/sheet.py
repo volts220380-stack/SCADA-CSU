@@ -28,8 +28,41 @@ def _text(msp, text, x, y, h, align=TA.MIDDLE_CENTER, style="GOST", rotation=0, 
     return t
 
 
+def draw_sheet_next(doc, msp, ox, title_lines, page):
+    """Последующий лист (форма 2а), как листы логики в чертеже заказчика; ox — смещение листа по x."""
+    _prepare(doc)
+    data = json.load(open(os.path.join(HERE, "data", "sheet_a3_next.json"), encoding="utf-8"))
+    for x1, y1, x2, y2, w in data["lines"]:
+        msp.add_line((ox + x1, y1), (ox + x2, y2), dxfattribs={"layer": "SHEET_THICK" if w >= 0.5 else "SHEET"})
+    t = lambda label, x, y, h=2.5, **kw: _text(msp, label, ox + x, y, h, **kw)
+    for label, x in (("Изм.", 233.5), ("Лист", 241.9), ("№ докум.", 258.5), ("Подп.", 277.5), ("Дата", 290.0)):
+        t(label, x, 7.5, width=0.8)
+    t("Лист", 410.0, 16.5, width=0.8)
+    t(str(page), 410.0, 9.0, 3.5)
+    t("Копировал", 311.5, 2.2, width=0.8)
+    t("Формат", 375.0, 2.2, width=0.8)
+    t("А3", 404.0, 2.2)
+    for i, line in enumerate(title_lines[:2]):
+        t(line, 350.0, 15.0 - i * 5.0, 3.5)
+    for label, x, y in (("Инв. № подл.", 10.5, 17.5), ("Подп. и дата", 10.5, 47.5), ("Взам. инв. №", 10.5, 77.5), ("Согласовано", 7.5, 120.0)):
+        t(label, x, y, rotation=90)
+
+
+def _prepare(doc):
+    """Слои и стили листа."""
+    for name, lw in (("SHEET", 25), ("SHEET_THICK", 50)):
+        if name not in doc.layers:
+            doc.layers.add(name, color=7)
+        doc.layers.get(name).dxf.lineweight = lw
+    for name, font in (("GOST", "GOST_A_Italic.ttf"), ("ARIALB", "arialbd.ttf"), ("ARIALNB", "ARIALNB.TTF"),
+                       ("TNR", "times.ttf"), ("TNRB", "timesbd.ttf")):
+        if name not in doc.styles:
+            doc.styles.add(name, font=font)
+
+
 def draw_sheet(doc, msp, stamp):
     """Рисует рамку и штамп; stamp — словарь полей (отсутствующие остаются пустыми)."""
+    _prepare(doc)
     if "SHEET" not in doc.layers:
         doc.layers.add("SHEET", color=7)
     doc.layers.get("SHEET").dxf.lineweight = 25
