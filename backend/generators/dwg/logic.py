@@ -2,7 +2,7 @@
 
 Тексты условий лежат в data/logic_obr.json (взяты из таблиц чертежа заказчика КРУЭ V6) и содержат
 подстановки: {Q}, {QS}, {QFN}, {QSG}, {DXN}, {DXN_BUS}, {N}, {SEC}, {KV}, {QSG_SEC}, {QSG1}, {QSG2},
-{SV_Q}, {SR_QFN}, {SEC_BREAKERS}, {SEC_SR}. Строка, для которой в схеме нет нужного аппарата
+{SV_Q}, {SV_QS}, {SR_QFN}, {SEC_BREAKERS}, {SEC_SR}. Строка, для которой в схеме нет нужного аппарата
 (например, в секции нет заземлителя шин), пропускается и попадает в список предупреждений.
 
 Роли ячеек: input (ввод), feeder (отходящая линия), sv (СВ), sr (СР/СВН), vt (ТН + ЗСШ).
@@ -70,14 +70,14 @@ def build_contexts(cells, labels, roles, names, split, numbers, kv):
         return [l["text"] for l in labels[i] if l["text"].rstrip("0123456789") == kind]
 
     first = lambda i, kind: (by_kind(i, kind) or [None])[0]
-    qsg, breakers, sv_q, sr_qfn, sr_sec = {}, {1: [], 2: []}, None, None, None
+    qsg, breakers, sv_q, sv_qs, sr_qfn, sr_sec = {}, {1: [], 2: []}, None, None, None, None
     for i, r in enumerate(roles):
         sec = section_of(i, split)
         breakers[sec] += by_kind(i, "Q")
         if r == "vt" and sec not in qsg:
             qsg[sec] = first(i, "QSG")
         if r == "sv" and sv_q is None:
-            sv_q = first(i, "Q")
+            sv_q, sv_qs = first(i, "Q"), first(i, "QS")
         if r == "sr" and sr_qfn is None:
             sr_qfn, sr_sec = first(i, "QFN"), sec
     out = []
@@ -90,7 +90,7 @@ def build_contexts(cells, labels, roles, names, split, numbers, kv):
             "Q": first(i, "Q"), "QS": first(i, "QS"), "QFN": first(i, "QFN"), "QSG": first(i, "QSG"),
             "DXN": dxn[0] if dxn else None, "DXN_BUS": dxn[1] if len(dxn) > 1 else None,
             "QSG_SEC": qsg.get(sec), "QSG1": qsg.get(1), "QSG2": qsg.get(2),
-            "SV_Q": sv_q, "SR_QFN": sr_qfn,
+            "SV_Q": sv_q, "SV_QS": sv_qs, "SR_QFN": sr_qfn,
             "SEC_BREAKERS": ", ".join(breakers[sec]) or None,
             "SEC_SR": sr_qfn if sr_sec == sec else "",   # пустая строка: условие к этой секции не относится
         })
