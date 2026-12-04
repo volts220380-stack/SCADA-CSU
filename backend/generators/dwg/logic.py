@@ -187,6 +187,7 @@ def plan(cells, labels, metas, split, numbers, kv, assume=False):
             elif draft:
                 warnings.append("ячейка %d: лист составлен по РЭ как черновик, требует согласования" % n)
             pages.append({"index": i, "number": n, "name": names[i], "rows": rows, "draft": bool(draft), "assumption": bool(guess), "locks": locks,
+                          "role": None if guess else role, "ctx": ctxs[i],
                           "footnotes": draft.get("footnotes", tpl["footnotes"]),
                           "title": ["Ячейка %d%s. Модуль A%d" % (n, " (%s)" % names[i] if names[i] else "", n), draft.get("title", "Логика ОБР")]})
     return pages, warnings

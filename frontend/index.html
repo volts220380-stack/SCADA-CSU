@@ -110,7 +110,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <span class="grow"></span>
   <button id="load">Открыть</button>
   <button id="stampbtn" title="Основная надпись листа: обозначение, наименование, подписи">Штамп</button>
-  <button id="exportdwg" class="primary" title="DWG: схема и листы логики блокировки (нужен AutoCAD и запуск через backend/server.py)">Сформировать пакет документации</button>
+  <button id="exportdwg" class="primary" title="DWG: схема, цепи питания и связи, листы ячеек (нужен AutoCAD и запуск через backend/server.py)">Сформировать пакет документации</button>
   <button id="exportdxf" title="Тот же пакет листов в DXF">DXF</button>
   <button id="save">Сохранить</button>
   <input type="file" id="file" accept="application/json,.json" hidden>
@@ -131,7 +131,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <label class="muted" for="role">Назначение выбранной ячейки</label>
       <select id="role">
         <option value="">авто</option><option value="input">Ввод</option><option value="feeder">Отходящая линия</option>
-        <option value="sv">СВ</option><option value="sr">СР (СВН)</option><option value="vt">ТН + ЗСШ</option><option value="load">Линия с выключателем нагрузки (черновик)</option><option value="bus_earth">Заземлитель шин (черновик)</option><option value="none">Без листа логики</option>
+        <option value="sv">СВ</option><option value="sr">СР (СВН)</option><option value="vt">ТН + ЗСШ</option><option value="load">Линия с выключателем нагрузки (черновик)</option><option value="bus_earth">Заземлитель шин (черновик)</option><option value="none">Без листов ячейки</option>
       </select>
       <input type="text" id="cellname" aria-label="Название ячейки" size="18">
     </div>

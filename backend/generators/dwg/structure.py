@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blockdiag  # noqa: E402
 import logic
 import power  # noqa: E402
+import principal  # noqa: E402
 from sheet import draw_sheet, draw_sheet_next  # noqa: E402
 from ezdxf.enums import TextEntityAlignment as TA
 
@@ -381,9 +382,9 @@ def draw_cell_sheets(doc, msp, ox, number, page, code, blocks, labels, voltage):
 
 def build_package(project, scale=None):
     """Пакет документации одним чертежом: лист 1 — схема, лист 2 — цепи питания и связи, далее по каждой
-    ячейке лист логики ОБР и лист блок-схем.
+    ячейке лист логики ОБР, лист блок-схем и лист принципиальной схемы.
 
-    Листы стоят в пространстве модели в ряд вплотную. Листы логики входят в пакет, если
+    Листы стоят в пространстве модели в ряд вплотную. Листы ячеек входят в пакет, если
     отмечена функция «Программная блокировка» (functions.blocking). Возвращает (doc, сведения).
     """
     folder = project["series"]["folder"]
@@ -400,9 +401,10 @@ def build_package(project, scale=None):
         # предположения составлены по схемам КРУЭ с адаптерами; в других сериях те же коды означают другие ячейки
         pages, warnings = logic.plan(cells, designations(metas, split), metas, split, numbers, voltage,
                                      assume=folder == "krue_adapter")
+        warnings += principal.prepare(pages, numbers)
     else:
-        warnings.append("функция «Программная блокировка» не отмечена: листы логики в пакет не вошли")
-    total = 1 + (1 if cells else 0) + sum(sheets_of(p) for p in pages)
+        warnings.append("функция «Программная блокировка» не отмечена: листы логики и принципиальные схемы ячеек в пакет не вошли")
+    total = 1 + (1 if cells else 0) + sum(sheets_of(p) + bool(p["principal"]) for p in pages)
     if cells and not power.SOURCE_SHEET:
         warnings.append("лист «Цепи питания и связи»: номер листа в ссылке «См. Лист» не заполнен (лист цепей питания ГШСЗП в пакет ещё не входит)")
     main_project = dict(project)
@@ -420,6 +422,9 @@ def build_package(project, scale=None):
     for page in pages:
         i = page["index"]
         ox, number = draw_cell_sheets(doc, msp, ox, number, page, cells[i]["code"], blocks, labels[i], voltage)
+        if page["principal"]:
+            principal.draw(doc, msp, ox, page, number)
+            ox, number = ox + SHEET_W, number + 1
     return doc, {"sheets": total, "warnings": warnings}
 
 
