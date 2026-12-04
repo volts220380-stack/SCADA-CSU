@@ -17,6 +17,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TITLE = "Внешние подключения"
 WIDTH = 297.0     # лист А3 вертикально
 SHEETS = 2
+# место красной пометки проектного листа: (x, y верха, ширина, высота букв)
+MARKS = ((25.0, 135.0, 98.0, 4.0), (100.0, 40.0, 76.0, 3.5))
 _data = None
 
 
@@ -27,16 +29,18 @@ def load():
     return _data
 
 
-def draw(doc, msp, ox, page, number):
-    """Оба листа одной ячейки начиная с ox; page["principal"] заполняет principal.prepare().
+def draw(doc, msp, ox, page, number, which=(0, 1)):
+    """Оба листа (или только перечисленные в which) одной ячейки начиная с ox; page["principal"] заполняет principal.prepare().
 
     Возвращает новые смещение и номер листа.
     """
     key, values = page["principal"]
     principal.setup(doc, load()["blocks"])
-    for entities in load()["sheets"][key]:
+    sheets = principal.sheet_entities(load(), "external", key)
+    for k, entities in ((k, sheets[k]) for k in which):
         draw_sheet_next(doc, msp, ox, [TITLE, page["title"][0]], number, portrait=True)
         for e in entities:
             principal.add_entity(msp, e, ox, values, principal.LAYER)
+        principal.draw_mark(msp, ox, page, *MARKS[k])
         ox, number = ox + WIDTH, number + 1
     return ox, number

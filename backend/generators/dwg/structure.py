@@ -366,8 +366,8 @@ def draw_cell_scheme(msp, ox, code, blk, labels, number):
 
 
 def sheets_of(page):
-    """Сколько листов даёт ячейка: лист логики и, если есть замки, лист блок-схем."""
-    return 2 if page["locks"] else 1
+    """Сколько листов логики даёт ячейка: лист логики и лист блок-схем."""
+    return 2
 
 
 def draw_cell_sheets(doc, msp, ox, number, page, code, blocks, labels, voltage):
@@ -376,10 +376,8 @@ def draw_cell_sheets(doc, msp, ox, number, page, code, blocks, labels, voltage):
     draw_cell_scheme(msp, ox, code, blocks[code], labels, page["number"])
     logic.draw_table(msp, ox, page, voltage)
     ox, number = ox + SHEET_W, number + 1
-    if page["locks"]:
-        blockdiag.draw(doc, msp, ox, page, number)
-        ox, number = ox + SHEET_W, number + 1
-    return ox, number
+    blockdiag.draw(doc, msp, ox, page, number)
+    return ox + SHEET_W, number + 1
 
 
 def build_package(project, scale=None):
@@ -404,7 +402,7 @@ def build_package(project, scale=None):
         # предположения составлены по схемам КРУЭ с адаптерами; в других сериях те же коды означают другие ячейки
         pages, warnings = logic.plan(cells, designations(metas, split), metas, split, numbers, voltage,
                                      assume=folder == "krue_adapter")
-        warnings += principal.prepare(pages, numbers)
+        warnings += principal.prepare(pages, numbers, drafts=folder == "krue_adapter")
     else:
         warnings.append("функция «Программная блокировка» не отмечена: листы логики и принципиальные схемы ячеек в пакет не вошли")
     total = 1 + (1 if cells else 0) + sum(sheets_of(p) + (2 + external.SHEETS) * bool(p["principal"]) for p in pages)

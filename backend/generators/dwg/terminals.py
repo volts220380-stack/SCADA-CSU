@@ -3,7 +3,7 @@
 Повторяет листы клеммных рядов чертежа заказчика КРУЭ V6. Данные — data/terminals.json, в том же виде,
 что и data/principal.json: три вида (ввод / отходящая линия / СВ, ТН с ЗСШ, СР) с подстановкой номера
 ячейки @N@. Вид ячейки и подстановки те же, что у принципиальной схемы (principal.prepare), поэтому
-лист есть ровно у тех ячеек, у которых есть принципиальная схема.
+лист есть ровно у тех ячеек, у которых есть принципиальная схема, в том числе проектные виды (data/drafts.json).
 Координаты в мм от левого нижнего угла листа А3, y вверх.
 """
 import json
@@ -29,5 +29,6 @@ def draw(doc, msp, ox, page, number):
     key, values = page["principal"]
     draw_sheet_next(doc, msp, ox, [TITLE, page["title"][0]], number)
     principal.setup(doc)
-    for e in load()["sheets"][key]:
+    for e in principal.sheet_entities(load(), "terminals", key):
         principal.add_entity(msp, e, ox, values, principal.LAYER)
+    principal.draw_mark(msp, ox, page, 30.0, 60.0, 200.0, 7.0)

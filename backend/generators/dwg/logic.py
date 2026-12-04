@@ -186,7 +186,7 @@ def plan(cells, labels, metas, split, numbers, kv, assume=False):
                 warnings.append("ячейка %d (%s): лист — ПРЕДПОЛОЖЕНИЕ, не утверждённая логика; без согласования не применять" % (n, cells[i]["code"]))
             elif draft:
                 warnings.append("ячейка %d: лист составлен по РЭ как черновик, требует согласования" % n)
-            pages.append({"index": i, "number": n, "name": names[i], "rows": rows, "draft": bool(draft), "assumption": bool(guess), "locks": locks,
+            pages.append({"index": i, "code": cells[i]["code"], "number": n, "name": names[i], "rows": rows, "draft": bool(draft), "assumption": bool(guess), "locks": locks,
                           "role": None if guess else role, "ctx": ctxs[i],
                           "footnotes": draft.get("footnotes", tpl["footnotes"]),
                           "title": ["Ячейка %d%s. Модуль A%d" % (n, " (%s)" % names[i] if names[i] else "", n), draft.get("title", "Логика ОБР")]})
@@ -235,4 +235,7 @@ def draw_table(msp, ox, page, kv):
     if page.get("assumption"):
         m = msp.add_mtext(tpl["assumption_warning"], dxfattribs={"layer": "TEXT", "style": "ARIALNB", "char_height": 6.0, "width": sum(COLS), "color": 1})
         m.set_location((x[0], ys[-1] - 14.0), attachment_point=MA.TOP_LEFT)
+    elif page.get("draft"):
+        m = msp.add_mtext(tpl["draft_warning"], dxfattribs={"layer": "TEXT", "style": "ARIALNB", "char_height": 6.0, "width": sum(COLS), "color": 1})
+        m.set_location((x[0], ys[-1] - 20.0), attachment_point=MA.TOP_LEFT)
     text("\n".join(page["footnotes"]), x[0], ys[-1] - 2.0, 2.5, "TNR", MA.TOP_LEFT, sum(COLS))

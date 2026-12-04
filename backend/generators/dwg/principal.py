@@ -5,7 +5,10 @@ data/principal.json: три вида схемы (ввод / отходящая �
 @N@ (номер ячейки и модуля), @Q@, @QS@, @QFN@, @QSG@, @DXN@, @DXNB@ (лампа сборных шин), @SEC@,
 @PREV@ и @NEXT@ (соседи по кольцу связи), @TIE@ (уточнение для СВ). Описки копирования исходного
 чертежа (чужие обозначения аппаратов в текстах) при выгрузке заменены на обозначения своей ячейки.
-Для остальных видов ячеек принципиальных схем в чертеже нет, и лист не формируется.
+Для остальных видов ячеек КРУЭ с адаптерами (I, C, Cvt, F, TCH, Fvt, G, GCvt, D) схем в чертеже нет:
+их листы ПРОЕКТНЫЕ, с красной пометкой «требует утверждения». I берёт вид «ввод», C, Cvt, F, TCH, Fvt —
+вид «СР» (те же сигналы), а виды gcvt, g, d собраны из фрагментов образца (tools/compose_drafts.py,
+data/drafts.json). В других сериях таких листов нет.
 Координаты в мм от левого нижнего угла листа А3, y вверх.
 """
 import json
@@ -29,7 +32,43 @@ KINDS = {
     "vt": ("vt", ("QFN", "QSG", "DXN", "DXN_BUS")),
     "sr": ("sr", ("QFN", "DXN")),
 }
+# виды ячеек без листов в образце: код -> вид проектного листа и необходимые аппараты
+DRAFTS = {
+    "I": ("breaker", ("Q", "QS", "DXN")),
+    "C": ("sr", ("QFN", "DXN")), "Cvt": ("sr", ("QFN", "DXN")), "F": ("sr", ("QFN", "DXN")),
+    "TCH": ("sr", ("QFN", "DXN")), "Fvt": ("sr", ("QFN", "DXN")),
+    "GCvt": ("gcvt", ("QFN", "QSG", "DXN")),
+    "G": ("g", ("QSG", "DXN")),
+    "D": ("d", ("DXN",)),
+}
+MARK = "ПРОЕКТ — ТРЕБУЕТ УТВЕРЖДЕНИЯ"
+MARK_NOTE = "Лист составлен по аналогии с листами КРУЭ V6\\Pи не проверен инженером. Без утверждения не применять."
 _data = None
+_drafts = None
+
+
+def load_drafts():
+    global _drafts
+    if _drafts is None:
+        _drafts = json.load(open(os.path.join(HERE, "data", "drafts.json"), encoding="utf-8"))
+    return _drafts
+
+
+def sheet_entities(source, part, key):
+    """Объекты листа вида key: из образца (source) или из собранных проектных видов (раздел part)."""
+    return source["sheets"][key] if key in source["sheets"] else load_drafts()[part][key]
+
+
+def draw_mark(msp, ox, page, x, y, width, height=5.0):
+    """Красная пометка проектного листа; (x, y) — левый верхний угол."""
+    if not page.get("principal_draft"):
+        return
+    if "ISO" not in msp.doc.styles:
+        msp.doc.styles.add("ISO", font="isocpeur.ttf")
+    for text, h, top in ((MARK, height, y), (MARK_NOTE, height * 0.5, y - height * 3.2)):
+        m = msp.add_mtext(text, dxfattribs={"layer": LAYER, "style": "PRIN_ISO", "char_height": h,
+                                            "width": width, "color": 1})
+        m.set_location((ox + x, top), attachment_point=MA.TOP_LEFT)
 
 
 def load():
@@ -39,16 +78,22 @@ def load():
     return _data
 
 
-def prepare(pages, numbers):
-    """Дополняет страницы logic.plan() ключом principal (вид схемы и подстановки) и возвращает предупреждения.
+def prepare(pages, numbers, drafts=False):
+    """Дополняет страницы logic.plan() ключами principal (вид схемы и подстановки) и principal_draft
+    (лист проектный, требует утверждения); возвращает предупреждения.
 
     numbers — номера всех ячеек проекта слева направо: по ним идёт кольцо связи модулей.
+    drafts — составлять проектные листы для видов ячеек, которых нет в образце (только КРУЭ с адаптерами).
     """
     warnings = []
     for page in pages:
-        page["principal"] = None
+        page["principal"], page["principal_draft"] = None, False
         i, n, ctx = page["index"], page["number"], page["ctx"]
-        kind = KINDS.get(page["role"])
+        kind, draft = KINDS.get(page["role"]), False
+        if drafts and (not kind or not all(ctx.get(k) for k in kind[1])):
+            guess = DRAFTS.get(page["code"])
+            if guess:
+                kind, draft = guess, True
         if not kind:
             warnings.append("ячейка %d: принципиальная схема и клеммные ряды не сделаны, в чертеже-образце нет таких листов для этой ячейки" % n)
             continue
@@ -57,14 +102,16 @@ def prepare(pages, numbers):
         if lost:
             warnings.append("ячейка %d: принципиальная схема и клеммные ряды не сделаны, в схеме ячейки нет аппаратов %s" % (n, ", ".join(lost)))
             continue
-        page["principal"] = (key, {
+        if draft:
+            warnings.append("ячейка %d (%s): принципиальная схема, клеммные ряды и внешние подключения — ПРОЕКТ, требуют утверждения" % (n, page["code"]))
+        page["principal"], page["principal_draft"] = (key, {
             "N": str(n), "SEC": ctx["SEC"],
             "Q": ctx["Q"], "QS": ctx["QS"], "QFN": ctx["QFN"], "QSG": ctx["QSG"],
-            "DXN": ctx["DXN"], "DXNB": ctx["DXN_BUS"],
+            "DXN": ctx["DXN"], "DXNB": ctx["DXN_BUS"] or ctx["DXN"],
             "TIE": " перемычки" if page["role"] == "sv" else "",
             "PREV": "от P3 SPL%d ячейки %d" % (numbers[i - 1], numbers[i - 1]) if i else "от контроллера",
             "NEXT": "к P1 SPL%d ячейки %d" % (numbers[i + 1], numbers[i + 1]) if i + 1 < len(numbers) else "в контроллер",
-        })
+        }), draft
     return warnings
 
 
@@ -149,5 +196,6 @@ def draw(doc, msp, ox, page, number):
     key, values = page["principal"]
     draw_sheet_next(doc, msp, ox, [TITLE, page["title"][0]], number)
     setup(doc)
-    for e in load()["sheets"][key]:
+    for e in sheet_entities(load(), "principal", key):
         add_entity(msp, e, ox, values, LAYER)
+    draw_mark(msp, ox, page, 245.0, 150.0, 165.0, 7.0)

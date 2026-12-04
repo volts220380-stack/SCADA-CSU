@@ -112,7 +112,9 @@ def draw(doc, msp, ox, page, number):
         col = k % 2
         head = TOP if k < 2 else min(LOWER, bottoms[col] - 14.0)
         bottoms.append(draw_lock(msp, ox, col, head, k + 1, lock))
+    if not page["locks"]:
+        _text(msp, ox, "Замков программной блокировки в ячейке нет:\nнет коммутационных аппаратов с блокировкой.", 217.5, 200.0, 5.0)
     if page["draft"]:  # черновик или предположение — пометка та же, что на листе логики
-        if page["assumption"]:
-            _text(msp, ox, logic.load_templates()["assumption_warning"], 215.0, 112.0, 6.0, MA.TOP_LEFT, 195.0, "ARIALNB", 1)
+        warning = logic.load_templates()["assumption_warning" if page["assumption"] else "draft_warning"]
+        _text(msp, ox, warning, 215.0, 112.0, 6.0, MA.TOP_LEFT, 195.0, "ARIALNB", 1)
         _text(msp, ox, "\n".join(page["footnotes"]), 215.0, 92.0, 2.5, MA.TOP_LEFT, 195.0)
