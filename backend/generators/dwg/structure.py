@@ -380,7 +380,9 @@ def build_package(project, scale=None):
     pages, warnings = [], []
     if (project.get("functions") or {}).get("blocking"):
         numbers = [cell_no(i, split) for i in range(len(cells))]
-        pages, warnings = logic.plan(cells, designations(metas, split), metas, split, numbers, voltage)
+        # предположения составлены по схемам КРУЭ с адаптерами; в других сериях те же коды означают другие ячейки
+        pages, warnings = logic.plan(cells, designations(metas, split), metas, split, numbers, voltage,
+                                     assume=folder == "krue_adapter")
     else:
         warnings.append("функция «Программная блокировка» не отмечена: листы логики в пакет не вошли")
     total = 1 + (1 if cells else 0) + len(pages)

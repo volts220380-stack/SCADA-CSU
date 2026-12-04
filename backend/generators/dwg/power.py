@@ -160,8 +160,8 @@ def draw_power(pen, rows):
                 pen.text(minus, bx + 20.27, y + 4.5, 1.5, fit=12.0)
                 upper, lower = y - 0.75, y - 5.75
                 pen.wire((bx + 20.27, y), (bx + 20.27, lower + 0.75))
-                pen.block("MSZP_TERMINAL", bx + 7.75, upper, color=RED)
-                pen.block("MSZP_TERMINAL", bx + 20.27, lower, color=RED)
+                pen.block("MSZP_TERMINAL", bx + 7.75, upper)
+                pen.block("MSZP_TERMINAL", bx + 20.27, lower)
                 if k:  # перемычка от предыдущей ячейки; плюсовая обходит дугой вывод минусовой
                     px = bx - P_PITCH
                     pen.wire((px + 8.5, upper), (px + 19.47, upper))

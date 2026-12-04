@@ -127,22 +127,21 @@ def fill(text, ctx, missing=None):
 def plan(cells, labels, metas, split, numbers, kv, assume=False):
     """Список листов логики и предупреждения.
 
-    assume=True добавляет листы-предположения (блок assumptions шаблонов) для видов ячеек, по которым нет
-    ни чертежа, ни РЭ. Только для альбома --logic-only --assumptions, в пакет документации они не входят.
+    assume=True добавляет листы-предположения (блок assumptions шаблонов) для видов ячеек КРУЭ с адаптерами,
+    по которым нет ни чертежа, ни РЭ; на каждом крупная красная пометка. Роль, заданная в проекте вручную,
+    важнее предположения.
     """
     tpl = load_templates()
     roles, names = roles_and_names(cells, metas, split)
-    guesses = tpl["assumptions"] if assume else {}
-    for i, c in enumerate(cells):  # роль в расчёте условий секции (чьи аппараты учитывать)
-        forced = guesses.get(c["code"], {}).get("context_role")
-        if forced:
-            roles[i] = forced
-            names[i] = c.get("name") or names[i]
+    guesses = [tpl["assumptions"].get(c["code"]) if assume and not c.get("role") else None for c in cells]
+    for i, guess in enumerate(guesses):  # роль в расчёте условий секции (чьи аппараты учитывать)
+        if guess and guess["context_role"]:
+            roles[i] = guess["context_role"]
     ctxs = build_contexts(cells, labels, roles, names, split, numbers, kv)
     pages, warnings = [], []
     for i, role in enumerate(roles):
         n = numbers[i]
-        guess = guesses.get(cells[i]["code"])
+        guess = guesses[i]
         if not guess and role not in tpl["roles"]:
             warnings.append("ячейка %d (%s): лист логики не сделан, нет правил для этой ячейки" % (n, cells[i]["code"]))
             continue
@@ -167,11 +166,13 @@ def plan(cells, labels, metas, split, numbers, kv, assume=False):
             if guess:
                 draft = {"title": "Логика ОБР (ПРЕДПОЛОЖЕНИЕ)",
                          "footnotes": ["Предположение %s. Не подтверждено ни чертежом, ни РЭ; применять нельзя без согласования." % guess["basis"]]}
-            if draft:
+            if guess:
+                warnings.append("ячейка %d (%s): лист — ПРЕДПОЛОЖЕНИЕ, не утверждённая логика; без согласования не применять" % (n, cells[i]["code"]))
+            elif draft:
                 warnings.append("ячейка %d: лист составлен по РЭ как черновик, требует согласования" % n)
             pages.append({"index": i, "number": n, "name": names[i], "rows": rows, "draft": bool(draft), "assumption": bool(guess),
                           "footnotes": draft.get("footnotes", tpl["footnotes"]),
-                          "title": ["Ячейка %d (%s). Модуль A%d" % (n, names[i], n), draft.get("title", "Логика ОБР")]})
+                          "title": ["Ячейка %d%s. Модуль A%d" % (n, " (%s)" % names[i] if names[i] else "", n), draft.get("title", "Логика ОБР")]})
     return pages, warnings
 
 
