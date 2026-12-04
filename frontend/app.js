@@ -154,7 +154,10 @@ function rolesAndNames(metas) {
     if (c.code === "SV") return "sv";
     if (c.code === "SR") return "sr";
     if (kinds.TV && kinds.QSG) return "vt";
-    return kinds.Q ? "feeder" : null;
+    if (kinds.Q) return "feeder";
+    if (kinds.QFN && kinds.DXN && !kinds.FU && !kinds.TV) return "load";
+    if (kinds.QSG && !kinds.QFN && !kinds.QS && !kinds.TV) return "bus_earth";
+    return null;
   });
   [1, 2].forEach(function (s) {
     var idx = roles.map(function (r, i) { return r === "feeder" && sec(i) === s ? i : -1; }).filter(function (i) { return i >= 0; });
@@ -164,7 +167,8 @@ function rolesAndNames(metas) {
   var inputs = 0, feeders = 0;
   var auto = roles.map(function (r, i) {
     if (r === "input") return "Ввод-" + (++inputs);
-    if (r === "feeder") return "Ф-" + (++feeders);
+    if (r === "feeder" || r === "load") return "Ф-" + (++feeders);
+    if (r === "bus_earth") return "ЗСШ-" + sec(i);
     if (r === "sv") return "СВ";
     if (r === "sr") return "СВН";
     if (r === "vt") return "ТН-" + sec(i) + "+ЗНСШ-" + sec(i);

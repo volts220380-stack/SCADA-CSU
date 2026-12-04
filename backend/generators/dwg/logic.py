@@ -2,10 +2,11 @@
 
 Тексты условий лежат в data/logic_obr.json (взяты из таблиц чертежа заказчика КРУЭ V6) и содержат
 подстановки: {Q}, {QS}, {QFN}, {QSG}, {DXN}, {DXN_BUS}, {N}, {SEC}, {KV}, {QSG_SEC}, {QSG1}, {QSG2},
-{SV_Q}, {SV_QS}, {SR_QFN}, {SEC_BREAKERS}, {SEC_SR}. Строка, для которой в схеме нет нужного аппарата
+{SV_Q}, {SV_QS}, {SR_QFN}, {SEC_BREAKERS}, {SEC_DISCONNECTORS}, {SEC_SR}. Строка, для которой в схеме нет нужного аппарата
 (например, в секции нет заземлителя шин), пропускается и попадает в список предупреждений.
 
-Роли ячеек: input (ввод), feeder (отходящая линия), sv (СВ), sr (СР/СВН), vt (ТН + ЗСШ).
+Роли ячеек: input (ввод), feeder (отходящая линия), sv (СВ), sr (СР/СВН), vt (ТН + ЗСШ), а также
+черновые по РЭ: load (линия с выключателем нагрузки, функция C), bus_earth (заземлитель шин, функция G).
 Роль и название можно задать в проекте (cells[i].role / cells[i].name), иначе определяются по составу
 аппаратов, как defaultRoles() в frontend/app.js.
 """
@@ -39,6 +40,10 @@ def roles_and_names(cells, metas, split):
             roles.append("vt")
         elif "Q" in kinds:
             roles.append("feeder")
+        elif {"QFN", "DXN"} <= kinds and not kinds & {"FU", "TV"}:
+            roles.append("load")
+        elif "QSG" in kinds and not kinds & {"QFN", "QS", "TV"}:
+            roles.append("bus_earth")
         else:
             roles.append(None)
     # вводы: первая выключательная ячейка секции 1 и последняя выключательная ячейка секции 2
@@ -55,11 +60,11 @@ def roles_and_names(cells, metas, split):
         if r == "input":
             inputs += 1
             auto = "Ввод-%d" % inputs
-        elif r == "feeder":
+        elif r in ("feeder", "load"):
             feeders += 1
             auto = "Ф-%d" % feeders
         else:
-            auto = {"sv": "СВ", "sr": "СВН", "vt": "ТН-%d+ЗНСШ-%d" % (sec, sec)}.get(r, "")
+            auto = {"sv": "СВ", "sr": "СВН", "vt": "ТН-%d+ЗНСШ-%d" % (sec, sec), "bus_earth": "ЗСШ-%d" % sec}.get(r, "")
         names.append(cells[i].get("name") or auto)
     return roles, names
 
@@ -71,10 +76,17 @@ def build_contexts(cells, labels, roles, names, split, numbers, kv):
 
     first = lambda i, kind: (by_kind(i, kind) or [None])[0]
     qsg, breakers, sv_q, sv_qs, sr_qfn, sr_sec = {}, {1: [], 2: []}, None, None, None, None
+    disconnectors, loads = {1: [], 2: []}, {1: [], 2: []}
     for i, r in enumerate(roles):
         sec = section_of(i, split)
         breakers[sec] += by_kind(i, "Q")
-        if r == "vt" and sec not in qsg:
+        if r in ("input", "feeder", "sv"):
+            disconnectors[sec] += by_kind(i, "QS")
+        if r in ("load", "sr"):
+            disconnectors[sec] += by_kind(i, "QFN")
+        if r == "load":
+            loads[sec] += by_kind(i, "QFN")
+        if r in ("vt", "bus_earth") and sec not in qsg:
             qsg[sec] = first(i, "QSG")
         if r == "sv" and sv_q is None:
             sv_q, sv_qs = first(i, "Q"), first(i, "QS")
@@ -92,6 +104,8 @@ def build_contexts(cells, labels, roles, names, split, numbers, kv):
             "QSG_SEC": qsg.get(sec), "QSG1": qsg.get(1), "QSG2": qsg.get(2),
             "SV_Q": sv_q, "SV_QS": sv_qs, "SR_QFN": sr_qfn,
             "SEC_BREAKERS": ", ".join(breakers[sec]) or None,
+            "SEC_DISCONNECTORS": ", ".join(disconnectors[sec]) or None,
+            "SEC_LOADS": ", ".join(loads[sec]) or "",
             "SEC_SR": sr_qfn if sr_sec == sec else "",   # пустая строка: условие к этой секции не относится
         })
     return out
@@ -135,9 +149,15 @@ def plan(cells, labels, metas, split, numbers, kv):
             for line in missing:
                 warnings.append("ячейка %d, %s: пропущено условие «%s» (нет аппарата в схеме)" % (n, device, line.lstrip("- ")))
             rows.append({"name": fill(row["name"], ctxs[i]) or row["name"], "device": device, "lines": lines})
+        if role == "vt" and ctxs[i]["SEC_LOADS"]:
+            warnings.append("ячейка %d: в условии заземлителя шин не учтены выключатели нагрузки %s секции (по РЭ п. 7.3.2 они должны быть отключены)" % (n, ctxs[i]["SEC_LOADS"]))
         if rows:
+            draft = tpl["drafts"].get(role, {})
+            if draft:
+                warnings.append("ячейка %d: лист составлен по РЭ как черновик, требует согласования" % n)
             pages.append({"index": i, "number": n, "name": names[i], "rows": rows,
-                          "title": ["Ячейка %d (%s). Модуль A%d" % (n, names[i], n), "Логика ОБР"]})
+                          "footnotes": draft.get("footnotes", tpl["footnotes"]),
+                          "title": ["Ячейка %d (%s). Модуль A%d" % (n, names[i], n), draft.get("title", "Логика ОБР")]})
     return pages, warnings
 
 
@@ -180,4 +200,4 @@ def draw_table(msp, ox, page, kv):
         text(row["name"], (x[0] + x[1]) / 2, mid, 2.0, "TNR", MA.MIDDLE_CENTER, COLS[0] - 2)
         text(row["device"], (x[1] + x[2]) / 2, mid, 2.0, "TNRB", MA.MIDDLE_CENTER, COLS[1] - 2)
         text("\n".join(row["lines"]), x[2] + 0.8, mid, TEXT_H, "TNR", MA.MIDDLE_LEFT, COLS[2] - 1.5)
-    text("\n".join(tpl["footnotes"]), x[0], ys[-1] - 2.0, 2.5, "TNR", MA.TOP_LEFT, sum(COLS))
+    text("\n".join(page["footnotes"]), x[0], ys[-1] - 2.0, 2.5, "TNR", MA.TOP_LEFT, sum(COLS))
