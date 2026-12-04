@@ -124,6 +124,21 @@ def fill(text, ctx, missing=None):
     return text.format(**{k: ctx[k] for k in keys})
 
 
+def fill_locks(locks, ctx):
+    """Замки для блок-схемы с подставленными аппаратами.
+
+    Условия без нужного аппарата выпадают так же, как в таблице (предупреждение уже выдано по её строке).
+    """
+    out = []
+    for lock in locks:
+        title = fill(lock["title"], ctx)
+        groups = [[t for t in (fill(line, ctx) for line in group) if t] for group in lock["groups"]]
+        groups = [g for g in groups if g]
+        if title and groups:
+            out.append({"title": title, "groups": groups})
+    return out
+
+
 def plan(cells, labels, metas, split, numbers, kv, assume=False):
     """Список листов логики и предупреждения.
 
@@ -145,7 +160,7 @@ def plan(cells, labels, metas, split, numbers, kv, assume=False):
         if not guess and role not in tpl["roles"]:
             warnings.append("ячейка %d (%s): лист логики не сделан, нет правил для этой ячейки" % (n, cells[i]["code"]))
             continue
-        rows = []
+        rows, locks = [], []
         for row in (guess["rows"] if guess else tpl["roles"][role]):
             device = fill(row["device"], ctxs[i])
             if not device:
@@ -159,6 +174,7 @@ def plan(cells, labels, metas, split, numbers, kv, assume=False):
             for line in missing:
                 warnings.append("ячейка %d, %s: пропущено условие «%s» (нет аппарата в схеме)" % (n, device, line.lstrip("- ")))
             rows.append({"name": fill(row["name"], ctxs[i]) or row["name"], "device": device, "lines": lines})
+            locks += fill_locks(tpl["diagrams"].get(row["lines"], []), ctxs[i])
         if role == "vt" and ctxs[i]["SEC_LOADS"]:
             warnings.append("ячейка %d: в условии заземлителя шин не учтены выключатели нагрузки %s секции (по РЭ п. 7.3.2 они должны быть отключены)" % (n, ctxs[i]["SEC_LOADS"]))
         if rows:
@@ -170,7 +186,7 @@ def plan(cells, labels, metas, split, numbers, kv, assume=False):
                 warnings.append("ячейка %d (%s): лист — ПРЕДПОЛОЖЕНИЕ, не утверждённая логика; без согласования не применять" % (n, cells[i]["code"]))
             elif draft:
                 warnings.append("ячейка %d: лист составлен по РЭ как черновик, требует согласования" % n)
-            pages.append({"index": i, "number": n, "name": names[i], "rows": rows, "draft": bool(draft), "assumption": bool(guess),
+            pages.append({"index": i, "number": n, "name": names[i], "rows": rows, "draft": bool(draft), "assumption": bool(guess), "locks": locks,
                           "footnotes": draft.get("footnotes", tpl["footnotes"]),
                           "title": ["Ячейка %d%s. Модуль A%d" % (n, " (%s)" % names[i] if names[i] else "", n), draft.get("title", "Логика ОБР")]})
     return pages, warnings

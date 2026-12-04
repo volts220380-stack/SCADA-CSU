@@ -23,6 +23,7 @@ import ezdxf
 from ezdxf.addons import Importer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blockdiag  # noqa: E402
 import logic
 import power  # noqa: E402
 from sheet import draw_sheet, draw_sheet_next  # noqa: E402
@@ -361,9 +362,26 @@ def draw_cell_scheme(msp, ox, code, blk, labels, number):
         TEXT_H = previous
 
 
+def sheets_of(page):
+    """Сколько листов даёт ячейка: лист логики и, если есть замки, лист блок-схем."""
+    return 2 if page["locks"] else 1
+
+
+def draw_cell_sheets(doc, msp, ox, number, page, code, blocks, labels, voltage):
+    """Листы одной ячейки: логика ОБР и следом блок-схемы. Возвращает новые смещение и номер листа."""
+    draw_sheet_next(doc, msp, ox, page["title"], number)
+    draw_cell_scheme(msp, ox, code, blocks[code], labels, page["number"])
+    logic.draw_table(msp, ox, page, voltage)
+    ox, number = ox + SHEET_W, number + 1
+    if page["locks"]:
+        blockdiag.draw(doc, msp, ox, page, number)
+        ox, number = ox + SHEET_W, number + 1
+    return ox, number
+
+
 def build_package(project, scale=None):
-    """Пакет документации одним чертежом: лист 1 — схема, лист 2 — цепи питания и связи, далее листы
-    логики ОБР по ячейкам.
+    """Пакет документации одним чертежом: лист 1 — схема, лист 2 — цепи питания и связи, далее по каждой
+    ячейке лист логики ОБР и лист блок-схем.
 
     Листы стоят в пространстве модели в ряд вплотную. Листы логики входят в пакет, если
     отмечена функция «Программная блокировка» (functions.blocking). Возвращает (doc, сведения).
@@ -384,7 +402,7 @@ def build_package(project, scale=None):
                                      assume=folder == "krue_adapter")
     else:
         warnings.append("функция «Программная блокировка» не отмечена: листы логики в пакет не вошли")
-    total = 1 + (1 if cells else 0) + len(pages)
+    total = 1 + (1 if cells else 0) + sum(sheets_of(p) for p in pages)
     if cells and not power.SOURCE_SHEET:
         warnings.append("лист «Цепи питания и связи»: номер листа в ссылке «См. Лист» не заполнен (лист цепей питания ГШСЗП в пакет ещё не входит)")
     main_project = dict(project)
@@ -398,12 +416,10 @@ def build_package(project, scale=None):
     if cells:
         numbers = [cell_no(i, split) for i in range(len(cells))]
         ox += power.draw(doc, msp, ox, numbers, split, 2)
-    for k, page in enumerate(pages):
+    number = 3  # номер следующего листа
+    for page in pages:
         i = page["index"]
-        draw_sheet_next(doc, msp, ox, page["title"], k + 3)
-        draw_cell_scheme(msp, ox, cells[i]["code"], blocks[cells[i]["code"]], labels[i], page["number"])
-        logic.draw_table(msp, ox, page, voltage)
-        ox += SHEET_W
+        ox, number = draw_cell_sheets(doc, msp, ox, number, page, cells[i]["code"], blocks, labels[i], voltage)
     return doc, {"sheets": total, "warnings": warnings}
 
 
@@ -446,12 +462,10 @@ def build_logic_book(project, drafts=None, scale=None, assumptions=None):
     doc = build_dxf({"series": project["series"], "cells": [{"code": c} for c in codes], "split": None}, scale, sheet=False)
     msp = doc.modelspace()
     msp.delete_all_entities()
-    for k, (page, code, labels, voltage) in enumerate(todo):
-        ox = SHEET_W * k
-        draw_sheet_next(doc, msp, ox, page["title"], k + 1)
-        draw_cell_scheme(msp, ox, code, blocks[code], labels, page["number"])
-        logic.draw_table(msp, ox, page, voltage)
-    return doc, {"sheets": len(todo), "warnings": warnings}
+    ox, number = 0.0, 1
+    for page, code, labels, voltage in todo:
+        ox, number = draw_cell_sheets(doc, msp, ox, number, page, code, blocks, labels, voltage)
+    return doc, {"sheets": number - 1, "warnings": warnings}
 
 
 def save_doc(doc, out_path):
