@@ -28,13 +28,20 @@ def _text(msp, text, x, y, h, align=TA.MIDDLE_CENTER, style="GOST", rotation=0, 
     return t
 
 
-def draw_sheet_next(doc, msp, ox, title_lines, page):
-    """Последующий лист (форма 2а), как листы логики в чертеже заказчика; ox — смещение листа по x."""
+def draw_sheet_next(doc, msp, ox, title_lines, page, portrait=False):
+    """Последующий лист (форма 2а), как листы логики в чертеже заказчика; ox — смещение листа по x.
+
+    portrait=True — лист А3 вертикально (297×420): та же форма, штамп и правый край сдвинуты
+    влево на 123 мм, верхний край поднят на 123 мм.
+    """
     _prepare(doc)
     data = json.load(open(os.path.join(HERE, "data", "sheet_a3_next.json"), encoding="utf-8"))
+    d = W - H if portrait else 0.0
+    fx = lambda x: x - d if x >= 230.0 else x    # штамп и правая сторона
+    fy = lambda y: y + d if y >= 285.0 else y    # верхняя сторона
     for x1, y1, x2, y2, w in data["lines"]:
-        msp.add_line((ox + x1, y1), (ox + x2, y2), dxfattribs={"layer": "SHEET_THICK" if w >= 0.5 else "SHEET"})
-    t = lambda label, x, y, h=2.5, **kw: _text(msp, label, ox + x, y, h, **kw)
+        msp.add_line((ox + fx(x1), fy(y1)), (ox + fx(x2), fy(y2)), dxfattribs={"layer": "SHEET_THICK" if w >= 0.5 else "SHEET"})
+    t = lambda label, x, y, h=2.5, **kw: _text(msp, label, ox + (x - d if x >= 230.0 else x), y, h, **kw)
     for label, x in (("Изм.", 233.5), ("Лист", 241.9), ("№ докум.", 258.5), ("Подп.", 277.5), ("Дата", 290.0)):
         t(label, x, 7.5, width=0.8)
     t("Лист", 410.0, 16.5, width=0.8)

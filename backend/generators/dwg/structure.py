@@ -24,6 +24,7 @@ from ezdxf.addons import Importer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blockdiag  # noqa: E402
+import external  # noqa: E402
 import logic
 import power  # noqa: E402
 import principal  # noqa: E402
@@ -383,7 +384,8 @@ def draw_cell_sheets(doc, msp, ox, number, page, code, blocks, labels, voltage):
 
 def build_package(project, scale=None):
     """Пакет документации одним чертежом: лист 1 — схема, лист 2 — цепи питания и связи, далее по каждой
-    ячейке лист логики ОБР, лист блок-схем, лист принципиальной схемы и лист клеммных рядов.
+    ячейке лист логики ОБР, лист блок-схем, лист принципиальной схемы, лист клеммных рядов и два листа
+    клеммных рядов внешних подключений (А3 вертикально).
 
     Листы стоят в пространстве модели в ряд вплотную. Листы ячеек входят в пакет, если
     отмечена функция «Программная блокировка» (functions.blocking). Возвращает (doc, сведения).
@@ -405,7 +407,7 @@ def build_package(project, scale=None):
         warnings += principal.prepare(pages, numbers)
     else:
         warnings.append("функция «Программная блокировка» не отмечена: листы логики и принципиальные схемы ячеек в пакет не вошли")
-    total = 1 + (1 if cells else 0) + sum(sheets_of(p) + 2 * bool(p["principal"]) for p in pages)
+    total = 1 + (1 if cells else 0) + sum(sheets_of(p) + (2 + external.SHEETS) * bool(p["principal"]) for p in pages)
     if cells and not power.SOURCE_SHEET:
         warnings.append("лист «Цепи питания и связи»: номер листа в ссылке «См. Лист» не заполнен (лист цепей питания ГШСЗП в пакет ещё не входит)")
     main_project = dict(project)
@@ -427,6 +429,7 @@ def build_package(project, scale=None):
             for kind in (principal, terminals):
                 kind.draw(doc, msp, ox, page, number)
                 ox, number = ox + SHEET_W, number + 1
+            ox, number = external.draw(doc, msp, ox, page, number)
     return doc, {"sheets": total, "warnings": warnings}
 
 

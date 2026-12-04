@@ -87,6 +87,9 @@ def add_entity(layout, e, ox, values, layer):
         layout.add_circle((ox + e["p"][0], e["p"][1]), e["r"], dxfattribs=a)
     elif t == "Arc":
         layout.add_arc((ox + e["p"][0], e["p"][1]), e["r"], e["a"][0], e["a"][1], dxfattribs=a)
+    elif t == "Ellipse":
+        layout.add_ellipse((ox + e["p"][0], e["p"][1]), major_axis=e["m"], ratio=e["r"], start_param=e["a"][0],
+                           end_param=e["a"][1], dxfattribs=a)
     elif t == "Text":
         a.update(style=STYLES[e["style"]][0], width=e["wf"])
         text = layout.add_text(_fill(e["s"], values), height=e["h"], rotation=e["rot"], dxfattribs=a)
@@ -125,13 +128,14 @@ def add_entity(layout, e, ox, values, layer):
         raise ValueError("Неизвестный объект принципиальной схемы: %s" % t)
 
 
-def setup(doc):
+def setup(doc, blocks=None):
     if LAYER not in doc.layers:
         doc.layers.add(LAYER, color=7)
     for name, font in STYLES.values():
         if name not in doc.styles:
             doc.styles.add(name, font=font)
-    blocks = load()["blocks"]
+    if blocks is None:
+        blocks = load()["blocks"]
     missing = [name for name in blocks if name not in doc.blocks]
     for name in missing:  # сначала все заготовки: блоки вставляют друг друга
         doc.blocks.new(name)
