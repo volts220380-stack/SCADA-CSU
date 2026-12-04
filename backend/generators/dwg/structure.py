@@ -31,8 +31,7 @@ from ezdxf.enums import TextEntityAlignment as TA
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 LIB = os.path.join(REPO, "library", "cells")
 
-SHEET_STEP = 440.0    # шаг листов пакета в пространстве модели, мм
-SHEET_W = 420.0  # ширина листа А3 (схема и листы логики)
+SHEET_W = 420.0       # ширина листа А3 (схема и листы логики); листы пакета стоят в ряд вплотную друг к другу
 TEXT_H = 2.0          # высота позиционных обозначений, мм (как на образце заказчика)
 NODE_H = 2.0          # высота номера узла
 TITLE_H = 3.5         # высота заголовка секции
@@ -366,7 +365,7 @@ def build_package(project, scale=None):
     """Пакет документации одним чертежом: лист 1 — схема, лист 2 — цепи питания и связи, далее листы
     логики ОБР по ячейкам.
 
-    Листы стоят в пространстве модели в ряд. Листы логики входят в пакет, если
+    Листы стоят в пространстве модели в ряд вплотную. Листы логики входят в пакет, если
     отмечена функция «Программная блокировка» (functions.blocking). Возвращает (doc, сведения).
     """
     folder = project["series"]["folder"]
@@ -395,16 +394,16 @@ def build_package(project, scale=None):
     doc = build_dxf(main_project, scale)
     msp = doc.modelspace()
     labels = designations(metas, split)
-    ox = SHEET_STEP  # левый край следующего листа
+    ox = SHEET_W  # левый край следующего листа
     if cells:
         numbers = [cell_no(i, split) for i in range(len(cells))]
-        ox += power.draw(doc, msp, ox, numbers, split, 2) + SHEET_STEP - SHEET_W
+        ox += power.draw(doc, msp, ox, numbers, split, 2)
     for k, page in enumerate(pages):
         i = page["index"]
         draw_sheet_next(doc, msp, ox, page["title"], k + 3)
         draw_cell_scheme(msp, ox, cells[i]["code"], blocks[cells[i]["code"]], labels[i], page["number"])
         logic.draw_table(msp, ox, page, voltage)
-        ox += SHEET_STEP
+        ox += SHEET_W
     return doc, {"sheets": total, "warnings": warnings}
 
 
@@ -448,7 +447,7 @@ def build_logic_book(project, drafts=None, scale=None, assumptions=None):
     msp = doc.modelspace()
     msp.delete_all_entities()
     for k, (page, code, labels, voltage) in enumerate(todo):
-        ox = SHEET_STEP * k
+        ox = SHEET_W * k
         draw_sheet_next(doc, msp, ox, page["title"], k + 1)
         draw_cell_scheme(msp, ox, code, blocks[code], labels, page["number"])
         logic.draw_table(msp, ox, page, voltage)
