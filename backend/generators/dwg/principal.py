@@ -23,7 +23,7 @@ from sheet import draw_sheet_next
 HERE = os.path.dirname(os.path.abspath(__file__))
 TITLE = "Принципиальная схема"
 LAYER = "PRIN"
-STYLES = {"ISO": ("PRIN_ISO", "isocpeur.ttf"), "ARIAL": ("PRIN_ARIAL", "arial.ttf")}
+STYLES = {"ISO": ("PRIN_ISO", "isocpeur.ttf"), "ARIAL": ("PRIN_ARIAL", "arial.ttf"), "ARIALB": ("PRIN_ARIALB", "arialbd.ttf")}
 # роль ячейки (logic.py) -> вид схемы и аппараты, без которых её не составить
 KINDS = {
     "input": ("breaker", ("Q", "QS", "DXN")),
@@ -124,6 +124,10 @@ def add_entity(layout, e, ox, values, layer):
     a = {"layer": layer}
     if "c" in e:
         a["color"] = e["c"]
+    if "lt" in e:
+        a["linetype"], a["ltscale"] = e["lt"], e["lts"]
+    if "lw" in e:
+        a["lineweight"] = e["lw"]
     if t == "Line":
         x1, y1, x2, y2 = e["p"]
         layout.add_line((ox + x1, y1), (ox + x2, y2), dxfattribs=a)
@@ -165,7 +169,7 @@ def add_entity(layout, e, ox, values, layer):
                     path.add_line((ox + x1, y1), (ox + x2, y2))
                 else:
                     x, y, r, a0, a1 = c["arc"]
-                    path.add_arc((ox + x, y), r, a0, a1)
+                    path.add_arc((ox + x, y), r, a0, a1, ccw=not c.get("cw"))
     elif t == "Insert":
         layout.add_blockref(e["block"], (ox + e["p"][0], e["p"][1]),
                             dxfattribs=dict(a, xscale=e["s"][0], yscale=e["s"][1], rotation=e["rot"]))

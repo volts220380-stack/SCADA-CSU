@@ -50,7 +50,7 @@ def draw_sheet_next(doc, msp, ox, title_lines, page, portrait=False):
     t("Формат", 375.0, 2.2, width=0.8)
     t("А3", 404.0, 2.2)
     for i, line in enumerate(title_lines[:2]):
-        t(line, 350.0, 15.0 - i * 5.0, 3.5)
+        t(line, 350.0, 15.0 - i * 5.0 if len(title_lines) > 1 else 12.5, 3.5 if len(title_lines) > 1 else 5.0)
     for label, x, y in (("Инв. № подл.", 10.5, 17.5), ("Подп. и дата", 10.5, 47.5), ("Взам. инв. №", 10.5, 77.5), ("Согласовано", 7.5, 120.0)):
         t(label, x, y, rotation=90)
 

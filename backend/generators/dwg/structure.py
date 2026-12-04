@@ -25,6 +25,7 @@ from ezdxf.addons import Importer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blockdiag  # noqa: E402
 import external  # noqa: E402
+import gshszp  # noqa: E402
 import logic
 import power  # noqa: E402
 import principal  # noqa: E402
@@ -381,7 +382,8 @@ def draw_cell_sheets(doc, msp, ox, number, page, code, blocks, labels, voltage):
 
 
 def build_package(project, scale=None):
-    """Пакет документации одним чертежом: лист 1 — схема, лист 2 — цепи питания и связи, далее по каждой
+    """Пакет документации одним чертежом: лист 1 — схема, листы 2-4 — шкаф ГШСЗП (одинаковы во всех
+    проектах), лист 5 — цепи питания и связи, далее по каждой
     ячейке лист логики ОБР, лист блок-схем, лист принципиальной схемы, лист клеммных рядов и два листа
     клеммных рядов внешних подключений (А3 вертикально).
 
@@ -405,9 +407,7 @@ def build_package(project, scale=None):
         warnings += principal.prepare(pages, numbers, drafts=folder == "krue_adapter")
     else:
         warnings.append("функция «Программная блокировка» не отмечена: листы логики и принципиальные схемы ячеек в пакет не вошли")
-    total = 1 + (1 if cells else 0) + sum(sheets_of(p) + (2 + external.SHEETS) * bool(p["principal"]) for p in pages)
-    if cells and not power.SOURCE_SHEET:
-        warnings.append("лист «Цепи питания и связи»: номер листа в ссылке «См. Лист» не заполнен (лист цепей питания ГШСЗП в пакет ещё не входит)")
+    total = 1 + (gshszp.COUNT + 1 if cells else 0) + sum(sheets_of(p) + (2 + external.SHEETS) * bool(p["principal"]) for p in pages)
     main_project = dict(project)
     stamp = dict(project.get("stamp") or {})
     stamp.setdefault("sheets", str(total))
@@ -416,10 +416,12 @@ def build_package(project, scale=None):
     msp = doc.modelspace()
     labels = designations(metas, split)
     ox = SHEET_W  # левый край следующего листа
+    number = 2  # номер следующего листа
     if cells:
         numbers = [cell_no(i, split) for i in range(len(cells))]
-        ox += power.draw(doc, msp, ox, numbers, split, 2)
-    number = 3  # номер следующего листа
+        ox, number = gshszp.draw(doc, msp, ox, number)
+        ox += power.draw(doc, msp, ox, numbers, split, number, 2 + gshszp.POWER_SOURCE)
+        number += 1
     for page in pages:
         i = page["index"]
         ox, number = draw_cell_sheets(doc, msp, ox, number, page, cells[i]["code"], blocks, labels[i], voltage)

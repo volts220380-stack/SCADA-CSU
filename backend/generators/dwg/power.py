@@ -18,8 +18,6 @@ from ezdxf.enums import TextEntityAlignment as TA
 HERE = os.path.dirname(os.path.abspath(__file__))
 H = 297.0
 TITLE = "Цепи питания и связи"
-# номер листа в ссылках «См. Лист» слева: лист цепей питания шкафа ГШСЗП в пакет ещё не входит
-SOURCE_SHEET = None
 
 RED, BLUE = 1, 5
 
@@ -120,7 +118,7 @@ class _Pen:
         self.msp.add_arc((self.ox + x, y), r, 0, 180, dxfattribs={"layer": "COMM"})
 
 
-def draw_frame(pen, data, width, fmt, page):
+def draw_frame(pen, data, width, fmt, page, title=TITLE):
     """Рамка формы 2а: правая часть листа А4 сдвигается к новому правому краю."""
     dw = width - 210.0
     shift = lambda x: x + dw if x >= 195.0 else x
@@ -136,7 +134,7 @@ def draw_frame(pen, data, width, fmt, page):
         mid(label, x, 7.5)
     mid("Лист", 200.0 + dw, 16.5)
     mid(str(page), 200.0 + dw, 9.0, 3.5, 1.0)
-    mid(TITLE, (85.0 + 195.0 + dw) / 2, 12.5, 5.0, 1.0)
+    mid(title, (85.0 + 195.0 + dw) / 2, 12.5, 5.0, 1.0)
     mid("Копировал", 103.0 + dw / 2, 2.5)
     mid("Формат", 167.0 + dw, 2.5)
     mid(fmt, 195.0 + dw, 2.5, 2.5, 1.0)
@@ -144,8 +142,8 @@ def draw_frame(pen, data, width, fmt, page):
         mid(label, x, y, rot=90)
 
 
-def draw_power(pen, rows):
-    """Схема питания шинок ОБ. rows — номера ячеек по рядам (секциям)."""
+def draw_power(pen, rows, source):
+    """Схема питания шинок ОБ. rows — номера ячеек по рядам (секциям), source — номер листа-источника питания."""
     for r, numbers in enumerate(rows):
         dy = -P_ROW * r
         for k, n in enumerate(numbers):
@@ -176,7 +174,7 @@ def draw_power(pen, rows):
                 pen.wire((31.75, yy), (end, yy), color=color)
                 pen.wire((41.75, yy + 1.0), (46.75, yy), (41.75, yy - 1.0), color=color)
                 pen.text(label, 48.9, yy + 0.84, 2.0, align=TA.LEFT, color=color, fit=23.5)
-            pen.text("См. Лист %s" % (SOURCE_SHEET or "__"), 21.6, y - 3.46, 2.0, align=TA.LEFT)
+            pen.text("См. Лист %s" % source, 21.6, y - 3.46, 2.0, align=TA.LEFT)
 
 
 def _switch(pen, x, y):
@@ -226,8 +224,9 @@ def draw_comm(pen, rows):
                 pen.wire(*start, (x_return, by + 35.68), (x_return, 156.36), (105.98, 156.36), (105.98, 170.36))
 
 
-def draw(doc, msp, ox, numbers, split, page):
-    """Рисует лист со сдвигом ox. numbers — номера ячеек по порядку на поле. Возвращает ширину листа."""
+def draw(doc, msp, ox, numbers, split, page, source):
+    """Рисует лист со сдвигом ox. numbers — номера ячеек по порядку на поле, source — номер листа, откуда
+    подаётся питание шинок (принципиальная схема ГШСЗП). Возвращает ширину листа."""
     data = _data()
     _prepare(doc, data)
     if split is None or split >= len(numbers):
@@ -240,6 +239,6 @@ def draw(doc, msp, ox, numbers, split, page):
     centre = (20.0 + width - 5.0) / 2
     for s, y in (("Схема питания шинок ОБ", 286.0), ("Схема связи контроллера ЭНКМ-3 с модулями МСЗП.16.8.4", 204.47)):
         pen.text(s, centre, y, 2.5)
-    draw_power(pen, rows)
+    draw_power(pen, rows, source)
     draw_comm(pen, rows)
     return width
