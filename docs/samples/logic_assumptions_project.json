@@ -1,0 +1,46 @@
+{
+ "format": 1,
+ "name": "Предположения по видам ячеек",
+ "voltage": "10",
+ "series": {
+  "series": "krue",
+  "folder": "krue_adapter"
+ },
+ "cells": [
+  {
+   "code": "I",
+   "name": "пример: функция I"
+  },
+  {
+   "code": "GCvt",
+   "name": "пример: функция GCvt"
+  },
+  {
+   "code": "Cvt",
+   "name": "пример: функция Cvt"
+  },
+  {
+   "code": "F",
+   "name": "пример: функция F"
+  },
+  {
+   "code": "Fvt",
+   "name": "пример: функция Fvt"
+  },
+  {
+   "code": "TCH",
+   "name": "пример: функция TCH"
+  },
+  {
+   "code": "D",
+   "name": "пример: функция D"
+  },
+  {
+   "code": "V"
+  }
+ ],
+ "split": null,
+ "functions": {
+  "blocking": true
+ }
+}

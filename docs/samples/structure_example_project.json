@@ -1,0 +1,1 @@
+{"format": 1, "name": "РУ-10", "voltage": "10", "series": {"series": "krue", "folder": "krue_adapter"}, "cells": [{"code": "V"}, {"code": "V"}, {"code": "FvtZS"}, {"code": "SV"}, {"code": "SR"}, {"code": "FvtZS"}, {"code": "V"}, {"code": "V"}], "split": 4, "functions": {"blocking": true}, "stamp": {"code": "0000-00-ЭМ"}}

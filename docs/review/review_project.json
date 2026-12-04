@@ -1,0 +1,63 @@
+{
+ "format": 1,
+ "name": "Проверка проектных листов",
+ "voltage": "10",
+ "series": {
+  "series": "krue",
+  "folder": "krue_adapter"
+ },
+ "cells": [
+  {
+   "code": "V"
+  },
+  {
+   "code": "I",
+   "name": "функция I"
+  },
+  {
+   "code": "C",
+   "name": "функция C"
+  },
+  {
+   "code": "Cvt",
+   "name": "функция Cvt"
+  },
+  {
+   "code": "F",
+   "name": "функция F"
+  },
+  {
+   "code": "G",
+   "name": "функция G"
+  },
+  {
+   "code": "SV"
+  },
+  {
+   "code": "SR"
+  },
+  {
+   "code": "TCH",
+   "name": "функция TCH"
+  },
+  {
+   "code": "Fvt",
+   "name": "функция Fvt"
+  },
+  {
+   "code": "GCvt",
+   "name": "функция GCvt"
+  },
+  {
+   "code": "D",
+   "name": "функция D"
+  },
+  {
+   "code": "V"
+  }
+ ],
+ "split": 7,
+ "functions": {
+  "blocking": true
+ }
+}

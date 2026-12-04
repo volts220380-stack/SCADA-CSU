@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.claude/settings.local.json
+*.bak
+*.log
+*.dwl
+*.dwl2
