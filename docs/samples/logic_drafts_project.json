@@ -1,0 +1,41 @@
+{
+ "format": 1,
+ "name": "Черновики C и G",
+ "voltage": "10",
+ "series": {
+  "series": "krue",
+  "folder": "krue_adapter"
+ },
+ "cells": [
+  {
+   "code": "V"
+  },
+  {
+   "code": "C",
+   "name": "пример: функция C"
+  },
+  {
+   "code": "G",
+   "name": "пример: функция G"
+  },
+  {
+   "code": "SV"
+  },
+  {
+   "code": "SR"
+  },
+  {
+   "code": "FvtZS"
+  },
+  {
+   "code": "V"
+  },
+  {
+   "code": "V"
+  }
+ ],
+ "split": 4,
+ "functions": {
+  "blocking": true
+ }
+}

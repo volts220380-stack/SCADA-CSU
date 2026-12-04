@@ -121,7 +121,13 @@ python tools/cellgen/kso_t.py          # одна серия (аналогичн
 python backend/generators/dwg/structure.py проект.json схема.dwg      # .dxf — только DXF
 ```
 
-Пример результата и проекта лежат в `docs/samples/` (`structure_example.*`). Остальные команды (тесты) пока не определены.
+Чертёж только из листов логики ячеек (без листа схемы, листы нумеруются с 1); `--drafts` добавляет из второго проекта черновые листы по РЭ:
+
+```
+python backend/generators/dwg/structure.py проект.json листы.dwg --logic-only [--drafts черновики.json]
+```
+
+Пример результата и проекта лежат в `docs/samples/` (`structure_example.*`; `logic_sheets.dwg` — 8 листов логики проекта и 2 черновика C и G, проекты `structure_example_project.json` и `logic_drafts_project.json`). Остальные команды (тесты) пока не определены.
 
 ## Библиотека ячеек
 

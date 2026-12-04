@@ -394,6 +394,64 @@ def build_package(project, scale=None):
     return doc, {"sheets": 1 + len(pages), "warnings": warnings}
 
 
+def build_logic_book(project, drafts=None, scale=None):
+    """Чертёж только из листов логики ячеек (без листа схемы), листы нумеруются с 1.
+
+    project — все его листы логики; drafts — необязательный второй проект, из которого берутся
+    только черновые (по РЭ) листы. Все ячейки обоих проектов должны быть из одной серии.
+    """
+    folder = project["series"]["folder"]
+    _, blocks = load_series(folder)
+    todo, warnings = [], []
+    for n, prj in enumerate([project] + ([drafts] if drafts else [])):
+        if prj["series"]["folder"] != folder:
+            raise ValueError("Черновики должны быть из той же серии ячеек")
+        cells = prj["cells"]
+        split = prj.get("split")
+        if split is not None and not (0 < split <= len(cells)):
+            split = None
+        metas = [blocks[c["code"]].meta for c in cells]
+        labels = designations(metas, split)
+        numbers = [cell_no(i, split) for i in range(len(cells))]
+        pages, warn = logic.plan(cells, labels, metas, split, numbers, str(prj.get("voltage", "10")))
+        for page in pages:
+            if n and not page["draft"]:
+                continue
+            todo.append((page, cells[page["index"]]["code"], labels[page["index"]], str(prj.get("voltage", "10"))))
+        if not n:
+            warnings += warn
+    if not todo:
+        raise ValueError("В проекте нет ячеек, для которых есть лист логики")
+    codes = []
+    for _, code, _, _ in todo:
+        if code not in codes:
+            codes.append(code)
+    # заготовка документа со слоями, стилями и нужными блоками; лист схемы из неё убирается
+    doc = build_dxf({"series": project["series"], "cells": [{"code": c} for c in codes], "split": None}, scale, sheet=False)
+    msp = doc.modelspace()
+    msp.delete_all_entities()
+    for k, (page, code, labels, voltage) in enumerate(todo):
+        ox = SHEET_STEP * k
+        draw_sheet_next(doc, msp, ox, page["title"], k + 1)
+        draw_cell_scheme(msp, ox, code, blocks[code], labels, page["number"])
+        logic.draw_table(msp, ox, page, voltage)
+    return doc, {"sheets": len(todo), "warnings": warnings}
+
+
+def save_doc(doc, out_path):
+    """Сохраняет чертёж в .dxf или .dwg (по расширению)."""
+    ext = os.path.splitext(out_path)[1].lower()
+    if ext == ".dxf":
+        doc.saveas(out_path)
+    elif ext == ".dwg":
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            tmp_dxf = os.path.join(tmp, "scheme.dxf")
+            doc.saveas(tmp_dxf)
+            dxf_to_dwg(tmp_dxf, out_path)
+    else:
+        raise ValueError("Расширение выходного файла должно быть .dxf или .dwg")
+
+
 # ---------------------------------------------------------------- DWG
 
 def find_accore():
@@ -460,9 +518,16 @@ def main():
     ap.add_argument("project")
     ap.add_argument("out")
     ap.add_argument("--scale", type=float, default=None, help="масштаб блоков; по умолчанию подбирается по ширине листа A3")
+    ap.add_argument("--logic-only", action="store_true", help="чертёж только из листов логики ячеек")
+    ap.add_argument("--drafts", help="второй проект, из которого добавить черновые листы по РЭ (с --logic-only)")
     a = ap.parse_args()
     project = json.load(open(a.project, encoding="utf-8"))
-    info = export(project, a.out, a.scale)
+    if a.logic_only:
+        drafts = json.load(open(a.drafts, encoding="utf-8")) if a.drafts else None
+        doc, info = build_logic_book(project, drafts, a.scale)
+        save_doc(doc, a.out)
+    else:
+        info = export(project, a.out, a.scale)
     print("%s: листов %d" % (a.out, info["sheets"]))
     for w in info["warnings"]:
         print(" -", w)

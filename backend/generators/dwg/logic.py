@@ -155,7 +155,7 @@ def plan(cells, labels, metas, split, numbers, kv):
             draft = tpl["drafts"].get(role, {})
             if draft:
                 warnings.append("ячейка %d: лист составлен по РЭ как черновик, требует согласования" % n)
-            pages.append({"index": i, "number": n, "name": names[i], "rows": rows,
+            pages.append({"index": i, "number": n, "name": names[i], "rows": rows, "draft": bool(draft),
                           "footnotes": draft.get("footnotes", tpl["footnotes"]),
                           "title": ["Ячейка %d (%s). Модуль A%d" % (n, names[i], n), draft.get("title", "Логика ОБР")]})
     return pages, warnings
