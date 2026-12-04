@@ -127,7 +127,7 @@ python backend/generators/dwg/structure.py проект.json схема.dwg     
 python backend/generators/dwg/structure.py проект.json листы.dwg --logic-only [--drafts черновики.json]
 ```
 
-Пример результата и проекта лежат в `docs/samples/` (`structure_example.*`; `logic_sheets.dwg` — 8 листов логики проекта и 2 черновика C и G, проекты `structure_example_project.json` и `logic_drafts_project.json`). Остальные команды (тесты) пока не определены.
+Пример результата и проекта лежат в `docs/samples/` (`structure_example.*`; `logic_sheets.dwg` — альбом из 16 листов: 8 листов логики проекта, 2 черновика по РЭ (C, G) и 6 листов-предположений (I, GCvt, Cvt, F, Fvt, TCH); проекты `structure_example_project.json`, `logic_drafts_project.json`, `logic_assumptions_project.json`). Листы-предположения (`--assumptions проект.json`, блок `assumptions` в `logic_obr.json`) не подтверждены ни чертежом, ни РЭ, помечены крупной красной надписью «ПРЕДПОЛОЖЕНИЕ — НЕ УТВЕРЖДЁННАЯ ЛОГИКА» и в обычный пакет документации не входят — не переносить их в `roles` без утверждённого документа. Альбом пересобирается командой с `--logic-only --drafts docs/samples/logic_drafts_project.json --assumptions docs/samples/logic_assumptions_project.json`. Остальные команды (тесты) пока не определены.
 
 ## Библиотека ячеек
 

@@ -342,7 +342,9 @@ def draw_cell_scheme(msp, ox, code, blk, labels, number):
     msp.add_blockref(code, (nx, top), dxfattribs={"xscale": sc, "yscale": sc, "zscale": sc, "layer": "CELL"})
     on_bus = [x for s in blk.segs for x, y in ((s[0], s[1]), (s[2], s[3])) if abs(y) < 0.5]
     right = max([25.0] + [x * sc + 10 for x in on_bus])
-    msp.add_line((nx - 25, top), (nx + right, top), dxfattribs={"layer": "BUS", "lineweight": 50})
+    own_bus = any(abs(s[1]) < 0.5 and abs(s[3]) < 0.5 and abs(s[2] - s[0]) > 10 for s in blk.segs)
+    if not own_bus:
+        msp.add_line((nx - 25, top), (nx + right, top), dxfattribs={"layer": "BUS", "lineweight": 50})
     msp.add_circle((nx, top), 1.6, dxfattribs={"layer": "BUS"})
     h = msp.add_hatch(color=7, dxfattribs={"layer": "BUS"})
     h.paths.add_polyline_path([(nx + 1.6 * math.cos(a * math.pi / 8), top + 1.6 * math.sin(a * math.pi / 8)) for a in range(16)], is_closed=True)
@@ -394,16 +396,19 @@ def build_package(project, scale=None):
     return doc, {"sheets": 1 + len(pages), "warnings": warnings}
 
 
-def build_logic_book(project, drafts=None, scale=None):
+def build_logic_book(project, drafts=None, scale=None, assumptions=None):
     """Чертёж только из листов логики ячеек (без листа схемы), листы нумеруются с 1.
 
     project — все его листы логики; drafts — необязательный второй проект, из которого берутся
-    только черновые (по РЭ) листы. Все ячейки обоих проектов должны быть из одной серии.
+    только черновые (по РЭ) листы, assumptions — проект для листов-предположений (виды ячеек без правил).
+    Все ячейки проектов должны быть из одной серии.
     """
     folder = project["series"]["folder"]
     _, blocks = load_series(folder)
     todo, warnings = [], []
-    for n, prj in enumerate([project] + ([drafts] if drafts else [])):
+    for n, prj in enumerate([project, drafts, assumptions]):
+        if not prj:
+            continue
         if prj["series"]["folder"] != folder:
             raise ValueError("Черновики должны быть из той же серии ячеек")
         cells = prj["cells"]
@@ -413,9 +418,9 @@ def build_logic_book(project, drafts=None, scale=None):
         metas = [blocks[c["code"]].meta for c in cells]
         labels = designations(metas, split)
         numbers = [cell_no(i, split) for i in range(len(cells))]
-        pages, warn = logic.plan(cells, labels, metas, split, numbers, str(prj.get("voltage", "10")))
+        pages, warn = logic.plan(cells, labels, metas, split, numbers, str(prj.get("voltage", "10")), assume=(n == 2))
         for page in pages:
-            if n and not page["draft"]:
+            if (n == 1 and (not page["draft"] or page["assumption"])) or (n == 2 and not page["assumption"]):
                 continue
             todo.append((page, cells[page["index"]]["code"], labels[page["index"]], str(prj.get("voltage", "10"))))
         if not n:
@@ -520,11 +525,13 @@ def main():
     ap.add_argument("--scale", type=float, default=None, help="масштаб блоков; по умолчанию подбирается по ширине листа A3")
     ap.add_argument("--logic-only", action="store_true", help="чертёж только из листов логики ячеек")
     ap.add_argument("--drafts", help="второй проект, из которого добавить черновые листы по РЭ (с --logic-only)")
+    ap.add_argument("--assumptions", help="проект для листов-предположений по видам ячеек без правил (с --logic-only)")
     a = ap.parse_args()
     project = json.load(open(a.project, encoding="utf-8"))
     if a.logic_only:
         drafts = json.load(open(a.drafts, encoding="utf-8")) if a.drafts else None
-        doc, info = build_logic_book(project, drafts, a.scale)
+        guess = json.load(open(a.assumptions, encoding="utf-8")) if a.assumptions else None
+        doc, info = build_logic_book(project, drafts, a.scale, guess)
         save_doc(doc, a.out)
     else:
         info = export(project, a.out, a.scale)

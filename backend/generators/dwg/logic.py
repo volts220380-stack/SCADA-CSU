@@ -124,19 +124,30 @@ def fill(text, ctx, missing=None):
     return text.format(**{k: ctx[k] for k in keys})
 
 
-def plan(cells, labels, metas, split, numbers, kv):
-    """Список листов логики и предупреждения."""
+def plan(cells, labels, metas, split, numbers, kv, assume=False):
+    """Список листов логики и предупреждения.
+
+    assume=True добавляет листы-предположения (блок assumptions шаблонов) для видов ячеек, по которым нет
+    ни чертежа, ни РЭ. Только для альбома --logic-only --assumptions, в пакет документации они не входят.
+    """
     tpl = load_templates()
     roles, names = roles_and_names(cells, metas, split)
+    guesses = tpl["assumptions"] if assume else {}
+    for i, c in enumerate(cells):  # роль в расчёте условий секции (чьи аппараты учитывать)
+        forced = guesses.get(c["code"], {}).get("context_role")
+        if forced:
+            roles[i] = forced
+            names[i] = c.get("name") or names[i]
     ctxs = build_contexts(cells, labels, roles, names, split, numbers, kv)
     pages, warnings = [], []
     for i, role in enumerate(roles):
         n = numbers[i]
-        if role not in tpl["roles"]:
+        guess = guesses.get(cells[i]["code"])
+        if not guess and role not in tpl["roles"]:
             warnings.append("ячейка %d (%s): лист логики не сделан, нет правил для этой ячейки" % (n, cells[i]["code"]))
             continue
         rows = []
-        for row in tpl["roles"][role]:
+        for row in (guess["rows"] if guess else tpl["roles"][role]):
             device = fill(row["device"], ctxs[i])
             if not device:
                 warnings.append("ячейка %d (%s): нет аппарата %s" % (n, cells[i]["code"], row["device"].strip("{}")))
@@ -153,9 +164,12 @@ def plan(cells, labels, metas, split, numbers, kv):
             warnings.append("ячейка %d: в условии заземлителя шин не учтены выключатели нагрузки %s секции (по РЭ п. 7.3.2 они должны быть отключены)" % (n, ctxs[i]["SEC_LOADS"]))
         if rows:
             draft = tpl["drafts"].get(role, {})
+            if guess:
+                draft = {"title": "Логика ОБР (ПРЕДПОЛОЖЕНИЕ)",
+                         "footnotes": ["Предположение %s. Не подтверждено ни чертежом, ни РЭ; применять нельзя без согласования." % guess["basis"]]}
             if draft:
                 warnings.append("ячейка %d: лист составлен по РЭ как черновик, требует согласования" % n)
-            pages.append({"index": i, "number": n, "name": names[i], "rows": rows, "draft": bool(draft),
+            pages.append({"index": i, "number": n, "name": names[i], "rows": rows, "draft": bool(draft), "assumption": bool(guess),
                           "footnotes": draft.get("footnotes", tpl["footnotes"]),
                           "title": ["Ячейка %d (%s). Модуль A%d" % (n, names[i], n), draft.get("title", "Логика ОБР")]})
     return pages, warnings
@@ -200,4 +214,7 @@ def draw_table(msp, ox, page, kv):
         text(row["name"], (x[0] + x[1]) / 2, mid, 2.0, "TNR", MA.MIDDLE_CENTER, COLS[0] - 2)
         text(row["device"], (x[1] + x[2]) / 2, mid, 2.0, "TNRB", MA.MIDDLE_CENTER, COLS[1] - 2)
         text("\n".join(row["lines"]), x[2] + 0.8, mid, TEXT_H, "TNR", MA.MIDDLE_LEFT, COLS[2] - 1.5)
+    if page.get("assumption"):
+        m = msp.add_mtext(tpl["assumption_warning"], dxfattribs={"layer": "TEXT", "style": "ARIALNB", "char_height": 6.0, "width": sum(COLS), "color": 1})
+        m.set_location((x[0], ys[-1] - 14.0), attachment_point=MA.TOP_LEFT)
     text("\n".join(page["footnotes"]), x[0], ys[-1] - 2.0, 2.5, "TNR", MA.TOP_LEFT, sum(COLS))
